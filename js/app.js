@@ -17,6 +17,11 @@ import { SCALES, parseLength, formatLength, niceStep } from './units.js';
 import { MAP_SOURCES, searchAddress, parseLatLon, buildMap } from './map.js';
 import { openPlantList } from './plantlist.js';
 import { loadEsveld, importEsveld, removeEsveld, ESVELD } from './esveld.js';
+import { loadGroenten } from './groenten.js';
+import { loadNames, applyNames, NLNAMES } from './nlnamen.js';
+import { loadAgm, importAgm, removeAgm, applyAgm, AGM } from './agm.js';
+
+loadGroenten(); // moestuingewassen horen bij de app
 import { wishText, wishControlsHtml, bindWishControls } from './wish.js';
 import { ELEMENT_KINDS, elementKind, elementCounts } from './elplants.js';
 import { planExport, exportPdf, exportPng, downloadBlob, safeFilename, contentBox, shareOrDownload } from './export.js';
@@ -154,7 +159,11 @@ class App {
     this.setupUI();
     this.setTool(this.state.tool, true);
     // Esveld-catalogus (primaire leverancier) op de achtergrond laden
-    const esv = loadEsveld().then(() => { this.plantPanel.refresh(); this.gardenPanel.refresh(); }).catch((err) => console.warn('Esveld:', err.message || err));
+    // plus de Nederlandse namenlijst (Naktuinbouw) en de RHS-aanbevelingen (als die op dit apparaat staan)
+    const esv = Promise.all([loadNames(), loadEsveld().catch((err) => console.warn('Esveld:', err.message || err))])
+      .then(() => { applyNames(); return loadAgm(); })
+      .then(() => { applyAgm(); this.plantPanel.refresh(); this.gardenPanel.refresh(); })
+      .catch((err) => console.warn('Plantenbronnen:', err.message || err));
     Promise.allSettled([this.openInitialDoc(), esv]).finally(() => { this.ready = true; }); // tests wachten hierop
     this.registerServiceWorker();
   }
@@ -3474,6 +3483,25 @@ class App {
       await removeEsveld();
       this.toast('Catalogus verwijderd. Herlaad de app om zonder Esveld verder te werken.', 5000);
     });
+    $('#set-agm-import').addEventListener('click', () => $('#set-agm-file').click());
+    $('#set-agm-file').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        await importAgm(file);
+        this.syncSettingsUI();
+        this.plantPanel.refresh();
+        this.toast(`RHS-aanbevelingen geïmporteerd: ${AGM.count.toLocaleString('nl-NL')} planten en rassen, waarvan ${AGM.matched.toLocaleString('nl-NL')} in je plantenlijsten. Bewaard op dit apparaat.`, 5000);
+      } catch (err) {
+        this.toast('Importeren mislukt: ' + (err.message || err), 5000);
+      }
+    });
+    $('#set-agm-remove').addEventListener('click', async () => {
+      if (!confirm('De RHS-aanbevelingen van dit apparaat verwijderen?')) return;
+      await removeAgm();
+      this.toast('Verwijderd. Herlaad de app om zonder RHS-keurmerk verder te werken.', 5000);
+    });
     $('#set-source').addEventListener('change', (e) => {
       this.settings.plantSource = e.target.value;
       saveSettings(this.settings);
@@ -3491,6 +3519,12 @@ class App {
       : 'Nog geen Esveld-catalogus op dit apparaat. Importeer het bestand esveld.json om Esveld als plantenbron en leverancier te gebruiken.';
     $('#set-esveld-import').textContent = ESVELD.loaded ? 'Nieuwere catalogus importeren…' : 'Esveld-catalogus importeren…';
     $('#set-esveld-remove').hidden = !ESVELD.loaded;
+    $('#set-agm-info').textContent = AGM.loaded
+      ? `RHS-aanbevelingen (Award of Garden Merit): ${AGM.count.toLocaleString('nl-NL')} planten en rassen, ${AGM.matched.toLocaleString('nl-NL')} herkend in je plantenlijsten (★ in de plantenkiezer).`
+      : 'Nog geen RHS-aanbevelingen op dit apparaat. Importeer het bestand rhs-aanbevolen.json voor het keurmerk ★ en de winterhardheid.';
+    $('#set-agm-import').textContent = AGM.loaded ? 'Nieuwere lijst importeren…' : 'RHS-aanbevelingen importeren…';
+    $('#set-agm-remove').hidden = !AGM.loaded;
+    $('#set-names-info').textContent = NLNAMES.loaded ? `Plantennamen: ${NLNAMES.source}. Zoeken werkt ook op andere gangbare namen.` : '';
   }
 
   /** Waar planten uit gekozen worden: 'esveld' (primaire leverancier) of null (alles). */

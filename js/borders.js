@@ -97,7 +97,7 @@ function pickSubstitute(orig, brole, ctx, used, keep) {
   const hc = orig ? heightClass(orig) : null;
   let bestP = null, bestS = -Infinity;
   for (const q of PLANTS.values()) {
-    if (used.has(q.id) || ['boom', 'haag', 'klimmer'].includes(q.type) || !keep(q)) continue;
+    if (used.has(q.id) || ['boom', 'haag', 'klimmer', 'groente'].includes(q.type) || !keep(q)) continue;
     // bollen koop je vaak elders: daar geldt de leverancier niet; een bol wordt altijd door een bol vervangen
     if (ctx.source === 'esveld' && !q.esv && brole !== 'bol') continue;
     if (brole === 'bol' ? q.type !== 'bol' : q.type === 'bol') continue;

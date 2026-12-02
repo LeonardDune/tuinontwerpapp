@@ -849,3 +849,5 @@ dialog:has(.dlg.shoplist) { max-width: min(1200px, calc(100vw - 16px)); width: 1
 .elplants .elnl { display: inline-flex !important; flex-direction: row !important; white-space: nowrap; align-items: center; gap: 4px; font-size: 13px; color: var(--muted, #666); }
 .elplants .eln { width: 64px; }
 .elplants .total { margin-top: 6px; }
+.agm { display: inline-block; font-size: 11px; font-weight: 600; color: #8a5a00; background: #fbefd2; border-radius: 4px; padding: 0 4px; }
+a.esvlink.seed, a.esvlink.rhs { margin-left: 2px; }

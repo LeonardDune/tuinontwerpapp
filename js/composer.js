@@ -89,6 +89,7 @@ export function candidates(ctx) {
   const out = [];
   for (const p of PLANTS.values()) {
     if (['boom', 'haag', 'klimmer'].includes(p.type)) continue;
+    if (p.type === 'groente' && ctx.btype !== 'moestuin') continue;
     if (ctx.source === 'esveld' && !p.esv) continue;
     if (ctx.require?.length && !meetsAll(p, ctx.require)) continue;
     if (ctx.btype === 'heesters' ? p.type !== 'heester' && p.type !== 'bol' : p.type === 'heester') continue;

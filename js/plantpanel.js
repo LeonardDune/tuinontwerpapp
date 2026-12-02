@@ -13,7 +13,9 @@ import {
 import { PLANT_TYPES, searchPlants, plantById, fitsBedType, roleFromPlant, colorFamily, heightClass } from './plantdb.js';
 import { rankBorders, BORDER_ROLES } from './borders.js';
 import { ELEMENT_KINDS, elementKind, elementCounts, climbLookFor } from './elplants.js';
-import { ESVELD, esveldLinkHtml, roleEsveldLinkHtml } from './esveld.js';
+import { cropText } from './groenten.js';
+import { AGM } from './agm.js';
+import { ESVELD, esveldLinkHtml, roleEsveldLinkHtml, extraLinksHtml } from './esveld.js';
 import { TRAITS, REQUIREMENTS, BED_FUNCTIONS, plantTraits, meetsAll } from './traits.js';
 import { bedChecks, STRUCTURE_LEVELS, MAINTENANCE, rolePlant } from './checks.js';
 import { drawPlant } from './plantdraw.js';
@@ -1208,7 +1210,7 @@ export class PlantPanel {
     let dlg = document.getElementById('dlg-plants');
     if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlg-plants'; document.body.appendChild(dlg); }
     const opt = (o, cur, empty) => `<option value="">${empty}</option>` + Object.entries(o).map(([k, v]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${v}</option>`).join('');
-    const f = { q: '', type: '', height: height || '', light: light || '', soil: moisture || '', color: color || '', month: '', native: false, bees: false, evergreen: false, onlyFit: !!btype, btype, source: this.app.plantSource() || '', traits: [...traits], prefer: prefer || this.usedPlantIds(), types: types ? [...types] : null };
+    const f = { q: '', type: '', height: height || '', light: light || '', soil: moisture || '', color: color || '', month: '', native: false, bees: false, evergreen: false, onlyFit: !!btype, btype, source: btype === 'moestuin' ? 'groente' : this.app.plantSource() || '', agm: false, traits: [...traits], prefer: prefer || this.usedPlantIds(), types: types ? [...types] : null };
     // een precieze kleur (uit een kleurencombinatie) zoeken als kleurnaam
     if (/^#[0-9a-f]{6}$/i.test(f.color)) f.color = colorFamily(f.color) || '';
     const esvOn = ESVELD.loaded;
@@ -1217,13 +1219,14 @@ export class PlantPanel {
         <header><h2>${esc(title)}</h2><button class="x" value="close">${icon('close')}</button></header>
         <div class="searchrow"><input type="search" data-f="q" placeholder="Naam of cultivar, bijv. salvia caradonna" autocomplete="off" enterkeyhint="search"><button type="button" class="primary" data-act="search">${icon('search', 18)} Zoek</button></div>
         <div class="filters">
-          ${esvOn ? `<select data-f="source" title="Uit welke bron"><option value="esveld" ${f.source === 'esveld' ? 'selected' : ''}>Esveld (${ESVELD.count.toLocaleString('nl-NL')} cultivars)</option><option value="" ${f.source === '' ? 'selected' : ''}>Alle planten</option><option value="eigen">Alleen de basislijst</option></select>` : ''}
+          <select data-f="source" title="Uit welke bron">${esvOn ? `<option value="esveld" ${f.source === 'esveld' ? 'selected' : ''}>Esveld (${ESVELD.count.toLocaleString('nl-NL')} cultivars)</option>` : ''}<option value="" ${f.source === '' ? 'selected' : ''}>Alle planten</option><option value="eigen">Alleen de basislijst</option><option value="groente" ${f.source === 'groente' ? 'selected' : ''}>Groenten (moestuin)</option></select>
           <select data-f="type">${opt(PLANT_TYPES, '', 'Alle soorten')}</select>
           <select data-f="height">${opt(Object.fromEntries(Object.entries(HEIGHTS).map(([k, v]) => [k, `${v.name} (${v.range})`])), f.height, 'Elke hoogte')}</select>
           <select data-f="light">${opt({ zon: 'Zon', halfzon: 'Halfzon', half: 'Halfschaduw', schaduw: 'Schaduw' }, f.light, 'Elke standplaats')}</select>
           <select data-f="soil">${opt({ droog: 'Droog', normaal: 'Normaal', vochtig: 'Vochtig' }, f.soil, 'Elke grond')}</select>
           <select data-f="color">${opt({ wit: 'Wit', geel: 'Geel', oranje: 'Oranje', rood: 'Rood', roze: 'Roze', paars: 'Paars', blauw: 'Blauw', groen: 'Groen' }, f.color, 'Elke bloeikleur')}</select>
           <select data-f="month">${opt(Object.fromEntries(MONTH_NAMES.map((m, i) => [String(i + 1), `Bloeit in ${m}`])), '', 'Elke bloeitijd')}</select>
+          ${AGM.loaded ? '<label class="check" title="Alleen planten en rassen met het keurmerk van de RHS (Award of Garden Merit)"><input type="checkbox" data-f="agm"> RHS-aanbevolen</label>' : ''}
           ${btype ? `<label class="check"><input type="checkbox" data-f="onlyFit" checked> Alleen wat past bij ${esc(BED_TYPES[btype].name.toLowerCase())}</label>` : ''}
         </div>
         <div class="tfilters" title="Alleen planten met al deze eigenschappen">${['structuur', 'eetbaar', 'klimmer', 'leiden', 'wintergroen', 'geur', 'bijen', 'vogels', 'inheems', 'windvast', 'inkijk', 'bodem', 'weef'].map((k) => `<button type="button" class="chip${f.traits.includes(k) ? ' on' : ''}" data-tf="${k}" title="${esc(TRAITS[k].hint)}">${esc(TRAITS[k].name)}</button>`).join('')}</div>
@@ -1297,7 +1300,7 @@ export class PlantPanel {
         const sun = p.light.map((l) => ({ zon: '☀', half: '◐', schaduw: '●' }[l])).join('');
         const e = p.esv;
         const size = (cm) => (cm >= 300 ? `${String(Math.round(cm / 10) / 10).replace('.', ',')} m` : `${cm} cm`);
-        t.innerHTML = `<b>${esc(p.nl)}</b> <i>${esc(p.lat)}</i><small>${PLANT_TYPES[p.type]} · ${size(p.h)} hoog, ${size(p.w)} breed · <span title="Standplaats">${sun}</span> · bloei ${bloomText(p)}${e?.perM2 ? ` · ${String(e.perM2).replace('.', ',')}/m²` : ''}${tags.length ? ' · ' + tags.join(', ') : ''}${fits ? '' : ` · <em>past niet bij ${esc(BED_TYPES[btype].label.toLowerCase())}</em>`}${site ? siteProblems(p, site).map((x) => ` · <em>${esc(x)}</em>`).join('') : ''}</small>${e ? `<small class="esv">Esveld${e.price != null ? ` · vanaf ${e.price.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}` : ''}${e.sizes.length ? ` · ${esc(e.sizes.slice(0, 3).join(', '))}` : ''}${e.hard ? ` · ${esc(e.hard)}` : ''} · <a href="${e.url}" target="_blank" rel="noopener">bekijk ↗</a></small>` : p.esvSearch ? `<small class="esv">Esveld heeft ${p.esvSearch.n} cultivar${p.esvSearch.n > 1 ? 's' : ''} van deze ${p.esvSearch.what} · <a href="${p.esvSearch.url}" target="_blank" rel="noopener">aanbod ↗</a></small>` : ''}`;
+        t.innerHTML = `<b>${esc(p.nl)}</b> <i>${esc(p.lat)}</i><small>${PLANT_TYPES[p.type]} · ${size(p.h)} hoog, ${size(p.w)} breed · <span title="Standplaats">${sun}</span> · ${p.crop ? cropText(p) : `bloei ${bloomText(p)}`}${e?.perM2 ? ` · ${String(e.perM2).replace('.', ',')}/m²` : ''}${tags.length ? ' · ' + tags.join(', ') : ''}${fits ? '' : ` · <em>past niet bij ${esc(BED_TYPES[btype].label.toLowerCase())}</em>`}${site ? siteProblems(p, site).map((x) => ` · <em>${esc(x)}</em>`).join('') : ''}</small>${e ? `<small class="esv">Esveld${e.price != null ? ` · vanaf ${e.price.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}` : ''}${e.sizes.length ? ` · ${esc(e.sizes.slice(0, 3).join(', '))}` : ''}${e.hard ? ` · ${esc(e.hard)}` : ''} · <a href="${e.url}" target="_blank" rel="noopener">bekijk ↗</a></small>` : p.esvSearch ? `<small class="esv">Esveld heeft ${p.esvSearch.n} cultivar${p.esvSearch.n > 1 ? 's' : ''} van deze ${p.esvSearch.what} · <a href="${p.esvSearch.url}" target="_blank" rel="noopener">aanbod ↗</a></small>` : ''}${extraLinksHtml(p) ? `<small class="esv">${extraLinksHtml(p)}</small>` : ''}`;
         t.querySelector('a')?.addEventListener('click', (ev) => ev.stopPropagation());
         li.appendChild(t);
         const sw = document.createElement('i');

@@ -51,7 +51,7 @@ function P(id, nl, lat, type, h, w, habit, form, color, bloom, light, soil, extr
 
 export const PLANT_TYPES = {
   vaste: 'Vaste plant', gras: 'Siergras', varen: 'Varen', bol: 'Bolgewas', bodem: 'Bodembedekker', kruid: 'Kruid',
-  heester: 'Heester', haag: 'Haagplant', boom: 'Boom', klimmer: 'Klimplant',
+  heester: 'Heester', haag: 'Haagplant', boom: 'Boom', klimmer: 'Klimplant', groente: 'Groente',
 };
 
 const DATA = [
@@ -356,10 +356,14 @@ export const BEDTYPE_HEIGHTS = {
   middel: ['laag', 'middel'],
   hoog: ['middel', 'hoog'],
   heesters: ['hoog', 'xhoog'],
+  moestuin: ['bodem', 'laag', 'middel', 'hoog', 'xhoog'],
 };
 
 /** Past deze plant (of bouwsteen met een hoogteklasse) in een plantvak van dit type? */
 export function fitsBedType(heightCls, btype, kind) {
+  // groenten horen in een moestuinvak (of een vak zonder type); in een moestuin past ook een bloem of kruid
+  if (kind === 'groente') return !btype || btype === 'moestuin';
+  if (btype === 'moestuin') return kind !== 'boom' && kind !== 'haag';
   if (!btype || !BEDTYPE_HEIGHTS[btype]) return true;
   if (btype === 'heesters') return kind === 'heester' || ['hoog', 'xhoog'].includes(heightCls);
   if (kind === 'boom' || kind === 'haag') return false;
@@ -379,7 +383,7 @@ export function defaultRole(p) {
 
 /** Eigenschappen voor een bouwsteen (en voor de tekening) bij een plant uit de database. */
 export function roleFromPlant(p) {
-  const kind = p.kind || { gras: 'gras', varen: 'varen', bol: 'bol', bodem: 'bodem', heester: 'heester', haag: 'haag', boom: 'boom', klimmer: 'klimmer' }[p.type];
+  const kind = p.kind || { gras: 'gras', varen: 'varen', bol: 'bol', bodem: 'bodem', heester: 'heester', haag: 'haag', boom: 'boom', klimmer: 'klimmer', groente: 'groente' }[p.type];
   return {
     plant: p.id,
     label: p.nl,
@@ -433,7 +437,7 @@ export function searchPlants(f = {}) {
   const q = (f.q || '').trim().toLowerCase();
   const out = [];
   for (const p of PLANTS.values()) {
-    if (q && !q.split(/\s+/).every((w) => `${p.nl} ${p.lat}`.toLowerCase().replace(/[‘’]/g, "'").includes(w))) continue;
+    if (q && !q.split(/\s+/).every((w) => `${p.nl} ${p.lat} ${p.alt ? p.alt.join(' ') : ''}`.toLowerCase().replace(/[‘’]/g, "'").includes(w))) continue;
     if (f.type && p.type !== f.type) continue;
     if (f.types?.length && !f.types.includes(p.type)) continue;
     if (f.height && heightClass(p) !== f.height) continue;
@@ -445,8 +449,10 @@ export function searchPlants(f = {}) {
     if (f.bees && !p.bees) continue;
     if (f.evergreen && !p.evergreen) continue;
     if (f.source === 'esveld' && !p.esv) continue;
+    if (f.source === 'groente' && p.src !== 'groente') continue;
+    if (f.agm && !p.agm) continue;
     if (f.traits?.length && !meetsAll(p, f.traits)) continue;
-    if (f.source === 'eigen' && p.src === 'esveld') continue;
+    if (f.source === 'eigen' && (p.src === 'esveld' || p.src === 'groente')) continue;
     const fits = fitsBedType(heightClass(p), f.btype, p.kind || p.type);
     if (f.onlyFit && !fits) continue;
     out.push({ p, fits });

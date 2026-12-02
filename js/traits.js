@@ -102,7 +102,8 @@ export function plantTraits(p) {
   else if ((f.vm === 'zuil' || f.vm === 'kegel') && h >= 80) t.set('structuur', `vaste vorm (${f.vm})`);
   else if (climber && evergreen) t.set('structuur', 'groenblijvend op muur of hek');
   // eetbaar
-  if (f.e) t.set('eetbaar', [...f.e].map((c) => ({ v: 'vruchten', b: 'blad', f: 'bloemen', w: 'wortels' }[c])).join(', '));
+  if (p.edible) t.set('eetbaar', p.type === 'groente' ? 'groente' : 'eetbaar');
+  else if (f.e) t.set('eetbaar', [...f.e].map((c) => ({ v: 'vruchten', b: 'blad', f: 'bloemen', w: 'wortels' }[c])).join(', '));
   else if (!p.src && !p.facts && (EDIBLE.has(gen) || EDIBLE_SPECIES.has(speciesKey(p)) || p.type === 'kruid')) t.set('eetbaar', p.type === 'kruid' ? 'kruid' : 'eetbaar (afgeleid)');
   // klimmen
   if (climber) t.set('klimmer', SELF.has(gen) ? 'zelfhechtend' : TWINE.has(gen) ? 'windend, steun nodig' : TENDRIL.has(gen) ? 'met ranken, steun nodig' : 'aanbinden aan steun');

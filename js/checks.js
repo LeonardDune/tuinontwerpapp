@@ -16,7 +16,7 @@ export const MOMENTS = [
 export const STRUCTURE_LEVELS = { weinig: { name: 'Weinig', min: 0.1 }, gemiddeld: { name: 'Gemiddeld', min: 0.25 }, veel: { name: 'Veel', min: 0.4 } };
 export const MAINTENANCE = { laag: 'Weinig werk', gemiddeld: 'Gemiddeld', hoog: 'Mag veel werk' };
 
-const KIND_TYPE = { gras: 'gras', varen: 'varen', bol: 'bol', bodem: 'bodem', heester: 'heester', haag: 'haag', boom: 'boom', klimmer: 'klimmer' };
+const KIND_TYPE = { gras: 'gras', varen: 'varen', bol: 'bol', bodem: 'bodem', heester: 'heester', haag: 'haag', boom: 'boom', klimmer: 'klimmer', groente: 'groente' };
 
 /** De plant achter een bouwsteen (uit de database), of een plant opgebouwd uit de eigenschappen van de bouwsteen. */
 export function rolePlant(r) {

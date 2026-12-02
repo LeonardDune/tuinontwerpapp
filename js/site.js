@@ -46,7 +46,7 @@ export function groundProblem(p, bed) {
 export function exposureProblem(p, bed) {
   if (!p || !bed) return null;
   const wi = p.facts?.wi || 0; // 0 niet, 1 matig, 2 sterk windgevoelig, 3 bestand tegen zeewind
-  const hard = p.esv?.hard || '';
+  const hard = p.esv?.hard || (p.agm ? (/^H1|^H2/.test(p.agm.h) ? 'niet winterhard (RHS ' + p.agm.h + ')' : p.agm.h === 'H3' ? 'matig winterhard (RHS H3)' : '') : '');
   if (bed.exposure === 'kust' && p.facts && wi !== 3 && wi > 0) return 'niet bestand tegen zeewind';
   if ((bed.exposure === 'winderig' || bed.exposure === 'kust') && wi === 2) return 'sterk windgevoelig';
   if (bed.exposure === 'winderig' && wi === 1 && !bed.warmWall) return 'windgevoelig';

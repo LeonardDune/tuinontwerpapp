@@ -148,9 +148,31 @@ export function atEsveld(p) {
   return !!p?.esv;
 }
 
-/** Link naar Esveld voor een plant uit de database (artikel, of het aanbod van de soort), als HTML; anders ''. */
+/** RHS-zoeklink op de Latijnse naam. */
+export function rhsLink(lat) {
+  return `https://www.rhs.org.uk/plants/search-results?query=${encodeURIComponent(String(lat || '').replace(/[‘’']/g, "'"))}`;
+}
+
+/**
+ * Links bij een plant: Esveld (artikel of aanbod), de zaadleverancier (groenten), het RHS-keurmerk en de RHS-plantenzoeker.
+ * Als HTML; '' als er niets is.
+ */
 export function esveldLinkHtml(p) {
   if (!p) return '';
+  return [esvOnlyLinkHtml(p), extraLinksHtml(p)].filter(Boolean).join(' ');
+}
+
+/** Zelfde zonder de Esveld-link: zaadleverancier, RHS-keurmerk en RHS-plantenzoeker. */
+export function extraLinksHtml(p) {
+  if (!p) return '';
+  const out = [];
+  if (p.seedUrl) out.push(`<a class="esvlink seed" href="${p.seedUrl}" target="_blank" rel="noopener" title="Zoek dit ras bij tuinzaden.eu">tuinzaden.eu ↗</a>`);
+  if (p.agm) out.push(`<span class="agm" title="RHS Recommended: Award of Garden Merit (${p.agm.year}); winterhardheid ${p.agm.h}">RHS ★</span>`);
+  if (p.lat && (p.esv || p.seedUrl || p.agm)) out.push(`<a class="esvlink rhs" href="${rhsLink(p.lat)}" target="_blank" rel="noopener" title="Meer over deze plant in de plantenzoeker van de RHS (Engels)">RHS ↗</a>`);
+  return out.filter(Boolean).join(' ');
+}
+
+function esvOnlyLinkHtml(p) {
   if (p.esv?.url) return `<a class="esvlink" href="${p.esv.url}" target="_blank" rel="noopener" title="Bekijk bij Esveld${p.esv.price != null ? `, vanaf € ${p.esv.price.toFixed(2).replace('.', ',')}` : ''}">Esveld ↗</a>`;
   if (p.esvSearch?.url) return `<a class="esvlink" href="${p.esvSearch.url}" target="_blank" rel="noopener" title="${p.esvSearch.n} cultivar${p.esvSearch.n > 1 ? 's' : ''} van deze ${p.esvSearch.what} bij Esveld">aanbod Esveld ↗</a>`;
   return '';

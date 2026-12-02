@@ -49,6 +49,7 @@ export const BED_TYPES = {
   middel: { name: 'Middelhoge beplanting', label: 'Middelhoog', short: 'M', range: '60–120 cm', h: 0.9, spacing: 0.75, r: 0.4, color: '#5f9444' },
   hoog: { name: 'Hoge beplanting', label: 'Hoog', short: 'H', range: '120–200 cm', h: 1.6, spacing: 1.05, r: 0.58, color: '#477a34' },
   heesters: { name: 'Heesters', label: 'Heesters', short: 'HS', range: '> 2 m', h: 2.5, spacing: 1.5, r: 0.82, color: '#3a6a2c' },
+  moestuin: { name: 'Moestuin', examples: 'groenten, kruiden, aardbeien', label: 'Moestuin', short: 'MT', range: 'groenten', h: 0.5, spacing: 0.35, r: 0.18, color: '#b38b4d' },
 };
 
 export const ROLES = {
@@ -176,7 +177,7 @@ export const PYRAMID = [
 
 export const HEIGHT_ORDER = ['bodem', 'laag', 'middel', 'hoog', 'xhoog'];
 
-const KIND_LAYER = { boom: 'bomen', heester: 'heesters', haag: 'heesters', bol: 'bollen', kruid: 'bollen', klimmer: 'klim', bodem: 'klim' };
+const KIND_LAYER = { boom: 'bomen', heester: 'heesters', haag: 'heesters', bol: 'bollen', kruid: 'bollen', klimmer: 'klim', bodem: 'klim', groente: 'bollen' };
 
 /** Laag van de piramide van een plant uit de database. */
 export function plantLayer(p) {
