@@ -159,7 +159,7 @@ export function wishCandidates(wish, ctx = {}) {
 export function wishScore(p, wish, ctx = {}) {
   const w = normalizeWish(wish);
   const want = HEIGHT_ORDER.indexOf(w.height);
-  if (p.type === 'groente' && ctx.site?.btype !== 'moestuin') return { ok: false, key: 'layer', why: 'groente (hoort in een moestuinvak)' };
+  if (p.type === 'groente' && ctx.site?.btype !== 'moestuin' && !ctx.require?.includes('eetbaar')) return { ok: false, key: 'layer', why: 'groente (hoort in een moestuinvak)' };
   if (plantLayer(p) !== w.layer) return { ok: false, key: 'layer', why: `geen ${PYRAMID.find((l) => l.key === w.layer)?.wish.toLowerCase()}` };
   if (ctx.require?.length && !meetsAll(p, ctx.require)) return { ok: false, key: 'require', why: `niet ${ctx.require.filter((k) => !plantTraits(p).has(k)).map((k) => TRAITS[k].short).join(', ')}` };
   const hc = HEIGHT_ORDER.indexOf(heightClass(p));

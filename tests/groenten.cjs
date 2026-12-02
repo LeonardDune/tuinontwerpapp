@@ -23,7 +23,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
     const moes = D.searchPlants({ q: 'moeskruid' }).map((r) => r.p.nl);
     const tom = D.searchPlants({ source: 'groente', q: 'tomaat' }).length;
     const eigen = D.searchPlants({ source: 'eigen' }).some((r) => r.p.type === 'groente');
-    const fit = { laag: D.fitsBedType('laag', 'laag', 'groente'), moestuin: D.fitsBedType('middel', 'moestuin', 'groente'), vaste: D.fitsBedType('laag', 'moestuin', 'vaste') };
+    const fit = { laag: D.fitsBedType('laag', 'laag', 'groente'), hoogInLaag: D.fitsBedType('hoog', 'laag', 'groente'), moestuin: D.fitsBedType('hoog', 'moestuin', 'groente'), vaste: D.fitsBedType('laag', 'moestuin', 'vaste'), laagVak: D.searchPlants({ source: 'groente', btype: 'laag', onlyFit: true }).length };
     const border = W.wishCandidates({ layer: 'vaste', height: 'laag', seasons: [] }, { site: { btype: 'laag' } }).list.some((c) => c.p.type === 'groente');
     return { n: veg.length, crops: veg.filter((p) => !p.crop.cv).length, matina: matina && { nl: matina.nl, lat: matina.lat, seed: matina.seedUrl, harvest: matina.crop.harvest, rot: matina.crop.rot }, names: N.NLNAMES.count, moes, tom, eigen, fit, border };
   });
@@ -32,7 +32,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(/tuinzaden\.eu\/nl\/zoeken.*Tomaat%20Matina/.test(db.matina.seed), 'link naar het ras bij tuinzaden.eu');
   assert(db.names > 5000 && db.moes.some((n) => /kervel/i.test(n)), `Nederlandse namenlijst (${db.names} namen): "moeskruid" vindt ${db.moes.join(', ')}`);
   assert(db.tom >= 8 && !db.eigen, `bron "Groenten": ${db.tom} tomaten; de basislijst bevat geen groenten`);
-  assert(!db.fit.laag && db.fit.moestuin && db.fit.vaste, 'groenten horen in een moestuinvak (daar mag ook een bloem of kruid)');
+  assert(db.fit.laag && !db.fit.hoogInLaag && db.fit.moestuin && db.fit.vaste && db.fit.laagVak > 100, `groenten passen op hoogte, ook in een laag vak (${db.fit.laagVak}); in een moestuinvak past alles`);
   assert(!db.border, 'geen groenten als voorstel in een gewone border');
 
   console.log('RHS-keurmerk (op dit apparaat)');

@@ -361,8 +361,7 @@ export const BEDTYPE_HEIGHTS = {
 
 /** Past deze plant (of bouwsteen met een hoogteklasse) in een plantvak van dit type? */
 export function fitsBedType(heightCls, btype, kind) {
-  // groenten horen in een moestuinvak (of een vak zonder type); in een moestuin past ook een bloem of kruid
-  if (kind === 'groente') return !btype || btype === 'moestuin';
+  // in een moestuinvak past alles behalve bomen en hagen; groenten passen elders op hoogte, net als andere planten
   if (btype === 'moestuin') return kind !== 'boom' && kind !== 'haag';
   if (!btype || !BEDTYPE_HEIGHTS[btype]) return true;
   if (btype === 'heesters') return kind === 'heester' || ['hoog', 'xhoog'].includes(heightCls);

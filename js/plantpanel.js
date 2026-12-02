@@ -1237,7 +1237,7 @@ export class PlantPanel {
         <footer><span class="spacer"></span><button value="close">Annuleren</button></footer>
       </form>`;
     const list = $('.plantlist', dlg);
-    const FILTER_NAMES = { q: 'zoekwoord', type: 'soort', height: 'hoogte', light: 'standplaats', soil: 'grond', color: 'bloeikleur', month: 'bloeitijd', onlyFit: 'past bij het vak', source: 'alleen Esveld' };
+    const FILTER_NAMES = { q: 'zoekwoord', type: 'soort', height: 'hoogte', light: 'standplaats', soil: 'grond', color: 'bloeikleur', month: 'bloeitijd', onlyFit: 'past bij het vak', get source() { return { groente: 'alleen groenten', eigen: 'alleen de basislijst' }[f.source] || 'alleen Esveld'; } };
     // bediening en de balk met actieve filters laten zien wat er nu geldt
     const sync = () => {
       for (const inp of dlg.querySelectorAll('[data-f]')) {
