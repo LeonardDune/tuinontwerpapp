@@ -18,6 +18,7 @@ import { MAP_SOURCES, searchAddress, parseLatLon, buildMap } from './map.js';
 import { openPlantList } from './plantlist.js';
 import { loadEsveld, importEsveld, removeEsveld, ESVELD } from './esveld.js';
 import { loadGroenten } from './groenten.js';
+import { gardenPlants } from './moestuin.js';
 import { loadNames, applyNames, NLNAMES } from './nlnamen.js';
 import { loadAgm, importAgm, removeAgm, applyAgm, AGM } from './agm.js';
 
@@ -2316,15 +2317,21 @@ class App {
         if (!(isGroup(it) && it.wish)) html += `<button type="button" class="tgl" data-act="openbed" title="Dit plantvak inrichten in de zijbalk (planten, wensen, controle)">${inIt.length ? 'Plantvak openen' : 'Planten kiezen'}</button>`;
         const off = inIt.filter((r) => !fit(r));
         if (off.length) html += `<span class="pinfo warn" title="Deze planten zijn hoger of lager dan het type vak uit de schets">Past niet bij ${escapeHtml(BED_TYPES[bt].label.toLowerCase())}: ${off.map(nm).join(', ')}</span>`;
+        const veg = isBed(it) && it.btype === 'moestuin';
         const st = this.planStats(it);
-        if (st) {
+        if (veg) {
+          // moestuin: bedden en rijen in plaats van een mengsel
+          const gp = gardenPlants(it, Object.fromEntries(roles.map((r) => [r.id, r])));
+          const ns = new Set(gp.map((x) => x.role)).size;
+          html += `<span class="pinfo" title="Gewassen in de bedden (rijen × planten per rij)">${ns} gewas${ns === 1 ? '' : 'sen'} · ${gp.reduce((a, x) => a + x.n, 0)} st.</span>`;
+        } else if (st) {
           const m2 = (v) => fmt(v, v < 100 ? 1 : 0);
           const txt = st.groups ? `${m2(st.total)} m², basis ${m2(st.area)} m²` : `${m2(st.area)} m²`;
           html += `<span class="pinfo" title="Geschat aantal planten (driehoeksverband)${st.groups ? ' in de basis, buiten de groepen' : ''}">${txt} · ${st.count} st.</span>`;
         }
         if (isBed(it)) {
           const hasGroups = (st?.groups || 0) > 0;
-          html += `<button type="button" class="tgl" data-plan="suggest" title="Groepen (drifts) voorstellen voor structuur en accenten">${hasGroups ? 'Opnieuw automatisch leggen' : 'Leg automatisch groepjes'}</button>`;
+          if (!veg) html += `<button type="button" class="tgl" data-plan="suggest" title="Groepen (drifts) voorstellen voor structuur en accenten">${hasGroups ? 'Opnieuw automatisch leggen' : 'Leg automatisch groepjes'}</button>`;
           html += `<label class="pf" title="Naam van het plantvak (staat in het vak op de tekening)">Naam<input data-k="bedName" class="wide" value="${escapeHtml(it.name || '')}" placeholder="bijv. Border oost"></label>`;
           html += `<select data-k="btype" title="Type plantvak voor de schets: hoe hoog wordt het ongeveer">${[['', 'Type: nog open'], ...Object.entries(BED_TYPES).map(([k, v]) => [k, `${v.name} (${v.examples ? v.examples + ', ' : ''}${v.range})`])].map(([k, n]) => `<option value="${k}" ${(it.btype || '') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
           html += `<select data-k="soil" title="Ondergrond van het plantvak">${Object.entries(SOILS).map(([k, v]) => `<option value="${k}" ${(it.soil || 'aarde') === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>`;

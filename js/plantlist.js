@@ -3,6 +3,7 @@
 // boodschappenlijst, checklist en naslagwerk tegelijk. Exporteren als CSV (Excel) of PDF.
 
 import { elementCounts } from './elplants.js';
+import { gardenPlants } from './moestuin.js';
 import {
   rolesMap, bedStats, roleSpacing, HEIGHTS, MONTHS, PYRAMID, roleLayer, layerIndex, describeRole, isBed,
 } from './planting.js';
@@ -47,6 +48,7 @@ export function plantList(doc, bedId = null) {
     if (bedId && st.bed.id !== bedId) return;
     const name = (st.bed.name || '').trim() || `Vak ${nBed}`;
     addMix(st.bed.planting?.mix, st.baseArea, name);
+    for (const x of gardenPlants(st.bed, roles)) add(x.role, x.n, name); // moestuin: bedden en rijen
     for (const g of st.groups) addMix(g.group.planting?.mix, g.area, name);
   });
   if (!bedId) {

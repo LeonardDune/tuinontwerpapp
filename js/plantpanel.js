@@ -14,6 +14,7 @@ import { PLANT_TYPES, searchPlants, plantById, fitsBedType, roleFromPlant, color
 import { rankBorders, BORDER_ROLES } from './borders.js';
 import { ELEMENT_KINDS, elementKind, elementCounts, climbLookFor } from './elplants.js';
 import { cropText } from './groenten.js';
+import { isVegBed, gardenOf, stripsOf, stripLayout, gardenChecks, rotationAdvice, newSeason, calendar, TEELT, monthsText } from './moestuin.js';
 import { AGM } from './agm.js';
 import { ESVELD, esveldLinkHtml, roleEsveldLinkHtml, extraLinksHtml } from './esveld.js';
 import { TRAITS, REQUIREMENTS, BED_FUNCTIONS, plantTraits, meetsAll } from './traits.js';
@@ -364,7 +365,7 @@ export class PlantPanel {
     const byId = Object.fromEntries(beds.map((b) => [b.id, b]));
     for (const l of this.doc.layers) {
       for (const it of l.items) {
-        if (isBed(it)) for (const m of bedPlan(it).mix) add(m.role, nameOf(it));
+        if (isBed(it)) { for (const m of bedPlan(it).mix) add(m.role, nameOf(it)); for (const st of it.garden?.strips || []) for (const c of st?.crops || []) add(c.role, nameOf(it)); }
         else if (isGroup(it)) for (const m of it.planting?.mix || []) add(m.role, nameOf(byId[it.bedId]));
         else if (it.type === 'stencil' && it.plants?.length) for (const x of it.plants) add(x.role, STENCIL_MAP[it.symbol]?.name?.toLowerCase() || 'los');
         else if ((it.type === 'plant' || it.type === 'stencil') && it.role) add(it.role, 'los');
@@ -484,6 +485,121 @@ export class PlantPanel {
     };
     draw();
     dlg.showModal();
+  }
+
+  // ---------------------------------------------------------------- moestuinvak
+
+  /** Bedden en rijen, wisselteelt, controle en kalender van een moestuinvak (stap 3). */
+  gardenHtml(bed, name) {
+    const roles = rolesMap(this.doc);
+    const { strips, G } = stripsOf(bed);
+    const adv = rotationAdvice(bed, roles);
+    const prev = G.history[G.year - 1];
+    const cm = (m) => Math.round(m * 100);
+    const m1 = (m) => String(Math.round(m * 10) / 10).replace('.', ',');
+    const cal = calendar(bed, roles);
+    const MN = ['j', 'f', 'm', 'a', 'm', 'j', 'j', 'a', 's', 'o', 'n', 'd'];
+    const cell = (c, m) => (c.harvest.includes(m) ? 'og' : c.plant.includes(m) ? 'pl' : c.sowOut.includes(m) ? 'zb' : c.sowIn.includes(m) ? 'zi' : '');
+    return `
+      <section class="bedsec garden">
+        <h3>Bedden en rijen van ${name} <small>seizoen ${G.year}</small></h3>
+        <div class="gset">
+          <label>Bedbreedte <input type="number" min="40" max="300" step="10" data-g="bedW" value="${cm(G.bedW)}"> cm</label>
+          <label>Paden <input type="number" min="0" max="150" step="5" data-g="path" value="${cm(G.path)}"> cm</label>
+          <label>Bedden <select data-g="dir"><option value="lang" ${G.dir === 'lang' ? 'selected' : ''}>in de lengte</option><option value="dwars" ${G.dir === 'dwars' ? 'selected' : ''}>dwars</option></select></label>
+        </div>
+        <p class="hint">${strips.length} bed${strips.length === 1 ? '' : 'den'} van ${cm(strips[0]?.w || G.bedW)} cm breed. Per bed zet je gewassen naast elkaar; de app rekent de rijen en het aantal planten uit met de rij- en plantafstand. Een voor- of nateelt staat op dezelfde grond vóór of na de hoofdteelt.</p>
+        <ol class="gstrips">${strips.map((st) => {
+          const a = adv.find((x) => x.i === st.i);
+          const h = prev?.[st.i];
+          return `<li data-strip="${st.i}"><div class="ghead"><b>Bed ${st.i + 1}</b> <small>${m1(st.len)} × ${m1(st.w)} m${a?.now.length ? ` · ${esc(a.now.join(', ').toLowerCase())}` : ''}${h?.names?.length ? ` · vorig jaar: ${esc(h.names.join(', '))}` : ''}</small><button type="button" class="small" data-gadd="${st.i}">+ Gewas</button></div><ul class="gcrops"></ul></li>`;
+        }).join('')}</ol>
+        <div class="row add"><button type="button" data-act="gseason" title="Bewaar wat er dit jaar staat en begin aan het volgende seizoen (meerjarige gewassen blijven staan)">Nieuw seizoen (${G.year + 1}) beginnen…</button></div>
+        ${adv.some((a) => a.next) ? `<p class="hint">Wisselteelt voor ${G.year + 1}: ${adv.filter((a) => a.next).map((a) => `bed ${a.i + 1} → ${esc(a.next.toLowerCase())}`).join(' · ')}.</p>` : ''}
+      </section>
+      <section class="control">
+        <h3>Controle van ${name} <small>buren, wisselteelt, zon</small></h3>
+        <ul class="checks gchecks"></ul>
+      </section>
+      ${cal.length ? `<section class="gcal">
+        <h3>Zaai- en oogstkalender</h3>
+        <table><thead><tr><th></th>${MN.map((m) => `<th>${m}</th>`).join('')}</tr></thead><tbody>${cal.map((x) => `<tr><td>${esc(x.name)}</td>${MN.map((_, i) => `<td class="${cell(x.crop, i + 1)}"></td>`).join('')}</tr>`).join('')}</tbody></table>
+        <p class="legend"><i class="zi"></i>voorzaaien (binnen) <i class="zb"></i>zaaien buiten <i class="pl"></i>uitplanten <i class="og"></i>oogsten</p>
+      </section>` : ''}`;
+  }
+
+  bindGarden(el, bed) {
+    const id = bed.id;
+    const roles = rolesMap(this.doc);
+    const mut = (fn) => this.app.store.mutate(() => {
+      const b = this.app.store.findItem(id)?.item;
+      if (!b) return;
+      b.garden = gardenOf(b);
+      fn(b.garden, b);
+    }, 'garden');
+    for (const inp of el.querySelectorAll('[data-g]')) {
+      inp.addEventListener('change', () => mut((G) => {
+        const k = inp.dataset.g;
+        if (k === 'dir') G.dir = inp.value;
+        else { const v = parseFloat(inp.value); if (v >= 0) G[k] = v / 100; }
+      }));
+    }
+    const { strips, G } = stripsOf(bed);
+    for (const st of strips) {
+      const ul = el.querySelector(`[data-strip="${st.i}"] .gcrops`);
+      const lay = stripLayout(st, G.strips[st.i]?.crops || [], roles);
+      if (!lay.length) ul.innerHTML = '<li class="hint">Nog leeg.</li>';
+      for (const c of lay) {
+        const r = roles[c.role];
+        if (!r) continue;
+        const li = document.createElement('li');
+        li.appendChild(this.thumb(r, 28));
+        const t = document.createElement('span');
+        t.className = 'gtxt';
+        t.innerHTML = `<b>${esc(r.label || r.code)}</b><small>${c.teelt !== 'hoofd' ? `${TEELT[c.teelt].toLowerCase()} · ` : ''}${c.rows} rij${c.rows > 1 ? 'en' : ''} × ${c.perRow} = ${c.n} planten${c.crop ? ` · oogst ${monthsText(c.crop.harvest)}` : ''}${c.p ? ` · ${esveldLinkHtml(c.p)}` : ''}</small>`;
+        li.appendChild(t);
+        const len = document.createElement('input');
+        len.type = 'number'; len.min = '0.1'; len.step = '0.1'; len.className = 'glen';
+        len.value = G.strips[st.i].crops[c.idx].len ? String(G.strips[st.i].crops[c.idx].len) : '';
+        len.placeholder = String(Math.round(c.len * 10) / 10);
+        len.title = 'Lengte in het bed (m); leeg = de rest eerlijk verdeeld';
+        len.addEventListener('change', () => mut((Gm) => { const x = Gm.strips[st.i].crops[c.idx]; const v = parseFloat(len.value.replace(',', '.')); if (v > 0) x.len = v; else delete x.len; }));
+        const lab = document.createElement('label'); lab.className = 'glenl'; lab.append(len, document.createTextNode(' m'));
+        li.appendChild(lab);
+        const sel = document.createElement('select');
+        sel.innerHTML = Object.entries(TEELT).map(([k, v]) => `<option value="${k}" ${c.teelt === k ? 'selected' : ''}>${v}</option>`).join('');
+        sel.addEventListener('change', () => mut((Gm) => { Gm.strips[st.i].crops[c.idx].teelt = sel.value; }));
+        li.appendChild(sel);
+        const del = document.createElement('button');
+        del.type = 'button'; del.className = 'icon'; del.title = 'Weghalen'; del.innerHTML = icon('trash', 16);
+        del.addEventListener('click', () => mut((Gm) => { Gm.strips[st.i].crops.splice(c.idx, 1); }));
+        li.appendChild(del);
+        ul.appendChild(li);
+      }
+    }
+    for (const b of el.querySelectorAll('[data-gadd]')) {
+      const si = Number(b.dataset.gadd);
+      b.addEventListener('click', () => this.openPicker({
+        title: `Gewas voor bed ${si + 1}`, btype: 'moestuin', light: bed.light || null, site: bed,
+        onPick: (pl) => {
+          this.ensure();
+          this.app.store.mutate((doc) => {
+            const b2 = this.app.store.findItem(id)?.item;
+            if (!b2) return;
+            const { role, created } = roleForPlant(doc.planting.roles, pl);
+            if (created) doc.planting.roles.push(role);
+            b2.garden = gardenOf(b2);
+            while (b2.garden.strips.length <= si) b2.garden.strips.push({ crops: [] });
+            b2.garden.strips[si].crops.push({ role: role.id, teelt: 'hoofd' });
+          }, 'garden');
+        },
+      }));
+    }
+    this.fillChecks($('.gchecks', el), gardenChecks(bed, roles));
+    el.querySelector('[data-act="gseason"]')?.addEventListener('click', () => {
+      if (!confirm(`Seizoen ${G.year} afsluiten? Wat er nu in de bedden staat wordt bewaard voor de wisselteelt; de bedden worden leeggemaakt voor ${G.year + 1} (meerjarige gewassen blijven staan).`)) return;
+      mut((Gm, b) => newSeason(b, roles));
+    });
   }
 
   /** Een bouwsteen die al in het ontwerp staat in een wensvakje zetten. */
@@ -651,7 +767,7 @@ export class PlantPanel {
     const bt = BED_TYPES[bed.btype];
     const area = Math.abs(polygonArea(shapePolygon(bed)));
     const plan = bedPlan(bed);
-    const n = plan.mix.length;
+    const n = isVegBed(bed) ? new Set((bed.garden?.strips || []).flatMap((s) => (s?.crops || []).map((c) => c.role))).size : plan.mix.length;
     const groups = this.doc.layers.flatMap((l) => l.items).filter((i) => isGroup(i) && i.bedId === bed.id).length;
     return `<section class="focus"><i style="background:${bt ? bt.color : '#cdb9a4'}"></i><div><b>${esc(bed.name || 'Plantvak')}</b><small>${bt ? esc(bt.name) : 'type nog open'} · ${area < 10 ? area.toFixed(1).replace('.', ',') : Math.round(area)} m² · ${n ? `${n} soort${n > 1 ? 'en' : ''}` : 'nog leeg'}${groups ? ` · ${groups} groepje${groups > 1 ? 's' : ''}` : ''}${plan.grouped.length ? ` (${plan.grouped.map((id) => esc((this.doc.planting?.roles || []).find((r) => r.id === id)?.label || '')).join(', ')} in groepjes)` : ''}</small></div><button type="button" data-act="unfocus" title="Terug naar het overzicht van alle plantvakken">Alle vakken</button></section>`;
   }
@@ -707,7 +823,7 @@ export class PlantPanel {
         '',
         `<p><b>Het vak.</b> Hoe hoog wordt ${name} ongeveer, en hoe staat het erbij: hoeveel zon, welke grond? Dat bepaalt welke planten er kunnen.</p>`,
         `<p><b>Wensen.</b> Teken in ${name} kleine <b>wensvakjes</b> (0,5–1,5 m²) met alleen wat je daar wilt: soort, hoogte, kleur, seizoen. Nog geen planten. Geen wensen? Sla deze stap over.</p>`,
-        `<p><b>Planten.</b> Kies per wensvakje een plant, de grote eerst. Daarna de <b>basis</b>: de planten die de rest van ${name} vullen.</p>`,
+        isVegBed(bed) ? `<p><b>Gewassen.</b> Zet per bed de gewassen naast elkaar. De app rekent de rijen en aantallen uit, let op goede en slechte buren en onthoudt per seizoen wat waar stond (wisselteelt).</p>` : `<p><b>Planten.</b> Kies per wensvakje een plant, de grote eerst. Daarna de <b>basis</b>: de planten die de rest van ${name} vullen.</p>`,
       ][step]}</section>
       ${step === 1 ? `<section class="bedsec">
         <h3>Type van ${name}</h3>
@@ -736,7 +852,8 @@ export class PlantPanel {
         <div class="row add"><button type="button" data-tool="vak">${icon('area', 16)} Nog een plantvak tekenen</button></div>
       </section>` : ''}
       ${step === 2 ? this.wishDrawHtml(bed) : ''}
-      ${step === 3 ? `${this.wishPickHtml(bed)}
+      ${step === 3 && isVegBed(bed) ? this.gardenHtml(bed, name) : ''}
+      ${step === 3 && !isVegBed(bed) ? `${this.wishPickHtml(bed)}
       <section class="bedsec">
         <h3>Basis van ${name}</h3>
         <p class="hint">De planten die de rest van het vak vullen (tussen de wensvakjes), als mengsel.</p>
@@ -795,6 +912,7 @@ export class PlantPanel {
       if (list.length) this.fillChecks(bc, list); else bc.innerHTML = '<li class="open">Nog geen planten in dit vak.</li>';
     }
     this.renderBed(el, bed, step);
+    if (step === 3 && isVegBed(bed)) this.bindGarden(el, bed);
 
     // gebeurtenissen
     el.querySelector('[data-act="close"]').addEventListener('click', () => this.close());

@@ -8,6 +8,7 @@
 
 import { pointInPolygon, polygonArea, bbox, dist } from './geom.js';
 import { PLANTS, roleFromPlant, defaultRole } from './plantdb.js';
+import { gardenPlants } from './moestuin.js';
 
 export const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 export const MONTH_NAMES = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
@@ -538,6 +539,7 @@ export function roleAreas(doc, bedId = null) {
     if (bedId && st.bed.id !== bedId) continue;
     addMix(st.bed.planting?.mix, st.baseArea);
     for (const g of st.groups) addMix(g.group.planting?.mix, g.area);
+    for (const x of gardenPlants(st.bed, roles)) add(x.role, x.n * ((x.c.crop?.row || 30) / 100) * ((x.c.crop?.inrow || 30) / 100));
   }
   if (!bedId) {
     for (const layer of doc.layers) {
@@ -567,6 +569,7 @@ export function plantCounts(doc, bedId = null) {
     if (bedId && st.bed.id !== bedId) continue;
     addMix(st.bed.planting?.mix, st.baseArea);
     for (const g of st.groups) addMix(g.group.planting?.mix, g.area);
+    for (const x of gardenPlants(st.bed, roles)) counts[x.role] = (counts[x.role] || 0) + x.n;
   }
   if (!bedId) {
     for (const layer of doc.layers) {

@@ -12,6 +12,8 @@ import {
   drawRoleSymbol, rolesMap, layoutPoints, roleDiameter, plantOutline, hitPlant, shapePolygon, monthState, plantCount, isBed, BED_TYPES,
   roleLayer, layerIndex,
 } from './planting.js';
+import { isVegBed, stripsOf, stripLayout, at } from './moestuin.js';
+import { FAMILIES } from './groenten.js';
 import { wishHex, wishText, wishOrder, groupLayerIndex } from './wish.js';
 import { drawPlant as drawPlantImpression } from './plantdraw.js';
 import { paperToWorld } from './model.js';
@@ -204,7 +206,8 @@ function drawBed(g, item, rc) {
     g.restore();
   }
   // 'grond' (3D): alleen de bodem, de planten staan er in 3D op
-  if (bt && bt.spacing && view !== 'grond' && (!mix.length || view === 'groepen')) drawBedSketch(g, item, poly, groups, bt, rc, lw);
+  if (isVegBed(item) && view !== 'grond') drawGarden(g, item, rc, lw, roles);
+  else if (bt && bt.spacing && view !== 'grond' && (!mix.length || view === 'groepen')) drawBedSketch(g, item, poly, groups, bt, rc, lw);
   if (view !== 'groepen' && view !== 'grond') {
     g.save();
     // planten groeien over de rand van het vak heen, tenzij strak binnen de rand gevraagd is
@@ -230,6 +233,47 @@ function drawBed(g, item, rc) {
   const mixLabel = view === 'groepen' && mix.length && rc.bedAreas?.[item.id] != null;
   bedLabel(g, item, poly, groups, bt && (!mix.length || view === 'groepen') ? bt : null, rc, mixLabel ? paperToWorld(4.5, rc.scale) : 0);
 
+}
+
+/** Moestuinvak: bedden met paden ertussen, per gewas de rijen met plantjes in de kleur van de familie. */
+function drawGarden(g, item, rc, lw, roles) {
+  const { F, strips, G } = stripsOf(item);
+  const quad = (u0, u1, v0, v1) => { const P = [at(F, u0, v0), at(F, u1, v0), at(F, u1, v1), at(F, u0, v1)]; g.beginPath(); g.moveTo(...P[0]); for (const q of P.slice(1)) g.lineTo(...q); g.closePath(); };
+  g.save();
+  tracePath(g, item);
+  g.fillStyle = 'rgba(214, 196, 160, 0.55)'; // paden
+  g.fill();
+  for (const st of strips) {
+    quad(st.u0, st.u1, st.v0, st.v1);
+    g.fillStyle = 'rgba(120, 88, 58, 0.38)';
+    g.fill();
+    g.lineWidth = lw * 0.6; g.strokeStyle = 'rgba(90, 64, 40, 0.6)'; g.stroke();
+    for (const c of stripLayout(st, G.strips[st.i]?.crops || [], roles)) {
+      if (c.teelt !== 'hoofd' || !c.crop) continue;
+      const col = FAMILIES[c.crop.family]?.color || '#6b9c5a';
+      const dv = st.w / c.rows, du = c.len / c.perRow;
+      const r = Math.max(0.025, Math.min(dv, du, (c.crop.inrow / 100) * 1.4) * 0.42);
+      g.fillStyle = hexA(col, 0.75);
+      g.strokeStyle = hexA(col, 0.9);
+      for (let k = 0; k < c.rows; k++) {
+        const v = st.v0 + (k + 0.5) * dv;
+        g.lineWidth = lw * 0.5;
+        g.beginPath(); g.moveTo(...at(F, c.u0 + du * 0.3, v)); g.lineTo(...at(F, c.u1 - du * 0.3, v)); g.stroke();
+        if (c.perRow <= 400) for (let j = 0; j < c.perRow; j++) { const [x, y] = at(F, c.u0 + (j + 0.5) * du, v); g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+      }
+      // scheiding tussen gewassen in hetzelfde bed
+      g.lineWidth = lw * 0.6; g.strokeStyle = 'rgba(90, 64, 40, 0.7)';
+      g.beginPath(); g.moveTo(...at(F, c.u1, st.v0)); g.lineTo(...at(F, c.u1, st.v1)); g.stroke();
+    }
+  }
+  g.restore();
+  // namen van de gewassen
+  for (const st of strips) {
+    for (const c of stripLayout(st, G.strips[st.i]?.crops || [], roles)) {
+      if (c.teelt !== 'hoofd' || !c.p || c.len < 0.4) continue;
+      drawLabel(g, c.p.nl.replace(/ '.*$/, ''), at(F, (c.u0 + c.u1) / 2, (st.v0 + st.v1) / 2), rc, false, 2, '#2f2a1d');
+    }
+  }
 }
 
 /** Schetssymbolen voor het type plantvak: hoe hoger, hoe grotere en donkerdere bollen. */

@@ -56,7 +56,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   });
   await page.click('#btn-planting');
   await page.click('#plant-menu [data-pm="bed"]');
-  await page.click('#plant-panel [data-act="addplant"]');
+  await page.click('#plant-panel [data-gadd="0"]');
   assert(await page.locator('#dlg-plants [data-f="source"]').inputValue() === 'groente', 'in een moestuinvak opent de plantenkiezer met de bron "Groenten (moestuin)"');
   await page.fill('#dlg-plants [data-f="q"]', 'tomaat matina');
   await page.click('#dlg-plants [data-act="search"]');
@@ -64,8 +64,8 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(/rijen 80 cm, in de rij 60 cm/.test(txt) && /oogst jul–okt/.test(txt) && /tuinzaden\.eu/.test(txt) && /RHS/.test(txt), 'teeltgegevens en links in de lijst');
   await page.screenshot({ path: path.join(OUT, 'groenten.png') });
   await page.click('#dlg-plants .plant >> nth=0');
-  const mix = await page.evaluate(() => { const a = window.app; const bed = a.store.findItem('M').item; const R = a.store.doc.planting.roles; return bed.planting.mix.map((m) => R.find((r) => r.id === m.role)?.label); });
-  assert(mix.length === 1 && /Matina/.test(mix[0]), 'tomaat \'Matina\' in het moestuinvak');
+  const mix = await page.evaluate(() => { const a = window.app; const bed = a.store.findItem('M').item; const R = a.store.doc.planting.roles; return bed.garden.strips[0].crops.map((m) => R.find((r) => r.id === m.role)?.label); });
+  assert(mix.length === 1 && /Matina/.test(mix[0]), 'tomaat \'Matina\' in bed 1 van het moestuinvak');
   assert(!errors.length, 'geen JavaScript-fouten' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await b.close();
   console.log('Alle moestuintests geslaagd.');
