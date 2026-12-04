@@ -48,6 +48,17 @@ function hitKind(it, w, tol) {
   return hitItem(it, w, tol) ? 'inside' : null; // stencil, afbeelding, tekst, plant
 }
 
+/** Hoe ver ligt het punt van de lijn of rand van een element (binnen tol)? Door de tolerantie te halveren. */
+function hitDistance(it, w, tol) {
+  let lo = 0, hi = tol;
+  if (hitKind(it, w, 0) === 'edge') return 0;
+  for (let k = 0; k < 7; k++) {
+    const mid = (lo + hi) / 2;
+    if (hitKind(it, w, mid) === 'edge') hi = mid; else lo = mid;
+  }
+  return hi;
+}
+
 /** Oppervlak (m²) om vlakken onderling te vergelijken. */
 function itemArea(it) {
   if (it.type === 'shape') {
@@ -268,9 +279,11 @@ export class SelectTool extends Tool {
         this.app.openGroup = this.pendingOpen.gid;
         this.app.setSelection(new Set([this.pendingOpen.id]));
         this.app.toast('Groep geopend: je past nu één element aan. Tik ernaast om de groep te sluiten.', 2500);
-      } else if (!this.moved && this.drag.kind === 'move') {
-        // tik zonder slepen: wat ligt er bovenop? Dat selecteren (of niets, op een lege plek)
-        const hit = this.pickAt(e.w);
+      } else if (!this.moved && (this.drag.kind === 'move' || !this.selectionHas(this.pickAll(e.w)[0]))) {
+        // ook een tik (zonder slepen) op een greep: ligt daar iets anders dat je bedoelt, dan dat
+        // tik zonder slepen: wat ligt er bovenop? Dat selecteren (of niets, op een lege plek);
+        // nog een keer op dezelfde plek: het volgende element dat daar ligt
+        const hit = this.tapPick(e);
         if (!hit) this.app.setSelection(new Set());
         else if (!this.selection.has(hit.item.id)) {
           if (hit.layer.id !== this.app.store.doc.activeLayer) this.app.setActiveLayer(hit.layer.id);
@@ -306,10 +319,21 @@ export class SelectTool extends Tool {
    * - Een rand wint alleen van zo'n vlak als hij erboven ligt.
    */
   pickAt(w) {
+    return this.pickAll(w)[0] || null;
+  }
+
+  /**
+   * Alles onder een punt, het meest waarschijnlijke eerst:
+   * - Maatlijnen en tekst waar je echt op tikt gaan voor (ze zijn dun en liggen vaak vlak naast een rand).
+   * - Lijnen en randen: de dichtstbijzijnde (bij gelijke afstand de bovenste), niet zomaar de bovenste.
+   * - Vlakken: het kleinste; een rand wint alleen van een vlak als hij erboven ligt.
+   * Nog een keer tikken op dezelfde plek kiest het volgende element uit deze lijst.
+   */
+  pickAll(w) {
     const app = this.app;
     const tol = 9 / app.cam.zoom;
     const layers = app.store.doc.layers;
-    let edge = null, inner = null;
+    const edges = [], inners = [];
     let z = 0;
     for (let li = 0; li < layers.length; li++) {
       const layer = layers[li];
@@ -317,14 +341,41 @@ export class SelectTool extends Tool {
       for (let i = 0; i < layer.items.length; i++, z++) {
         const it = layer.items[i];
         const k = hitKind(it, w, tol);
-        if (k === 'edge') { if (!edge || z > edge.z) edge = { layer, item: it, z }; } else if (k === 'inside') {
-          const a = itemArea(it);
-          if (!inner || a < inner.a - 1e-9 || (Math.abs(a - inner.a) <= 1e-9 && z > inner.z)) inner = { layer, item: it, z, a };
-        }
+        if (k === 'edge') edges.push({ layer, item: it, z, d: hitDistance(it, w, tol), note: it.type === 'dim' });
+        else if (k === 'inside') inners.push({ layer, item: it, z, a: itemArea(it) });
       }
     }
-    const pick = edge && (!inner || edge.z >= inner.z) ? edge : inner;
-    return pick ? { layer: pick.layer, item: pick.item } : null;
+    edges.sort((x, y) => (x.note && x.d <= tol * 0.8 ? -1 : 0) - (y.note && y.d <= tol * 0.8 ? -1 : 0) || x.d - y.d || y.z - x.z);
+    inners.sort((x, y) => x.a - y.a || y.z - x.z);
+    const out = [];
+    const e0 = edges[0], i0 = inners[0];
+    // de oude regel blijft: een rand wint van het kleinste vlak als hij erboven ligt (of een maatlijn is waar je op tikt)
+    if (e0 && (!i0 || e0.z >= i0.z || (e0.note && e0.d <= tol * 0.8))) out.push(...edges, ...inners);
+    else out.push(...inners, ...edges);
+    return out.map((x) => ({ layer: x.layer, item: x.item }));
+  }
+
+  selectionHas(hit) {
+    return !hit || this.selection.has(hit.item.id);
+  }
+
+  /** Tik: het element onder de vinger, of bij een tweede tik op dezelfde plek het volgende dat daar ligt. */
+  tapPick(e) {
+    const all = this.pickAll(e.w);
+    if (!all.length) { this.lastPick = null; return null; }
+    const lp = this.lastPick;
+    const ids = all.map((x) => x.item.id);
+    let idx = 0;
+    if (lp && dist(lp.s, e.s) < 8 && all.length > 1 && ids.join() === lp.ids.join()) {
+      const cur = ids.indexOf(lp.id);
+      if (cur >= 0 && this.selection.has(lp.id)) idx = (cur + 1) % ids.length;
+    }
+    this.lastPick = { s: e.s, ids, id: ids[idx] };
+    if (all.length > 1 && idx === 0 && !this.cycleHinted && (!lp || dist(lp.s, e.s) >= 8)) {
+      this.cycleHinted = true;
+      this.app.toast?.(`Hier liggen ${all.length} elementen: tik nog een keer op dezelfde plek voor het volgende.`, 1800);
+    }
+    return all[idx];
   }
 
   finishLasso(e) {
@@ -333,7 +384,7 @@ export class SelectTool extends Tool {
     const extent = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
     const ids = new Set();
     if (this.pathS.length < 4 || extent < 8) {
-      const hit = this.pickAt(e.w);
+      const hit = this.tapPick(e);
       if (hit) {
         ids.add(hit.item.id);
         if (hit.layer.id !== app.store.doc.activeLayer) app.setActiveLayer(hit.layer.id);
