@@ -46,6 +46,22 @@ export function wallVines(w, H, full) {
 }
 
 /** Begroeiing van een stencil: null (geen) of { full, role }. */
+/** Alle klimplanten van een element (it.vines): [{ full, role }], elk met zijn eigen bloemkleur en bloei. */
+export function climberRoles(item, fallback = 'blauweregen') {
+  const grow = item.grow || 'geen';
+  if (grow === 'geen') return [];
+  const vines = item.vines?.length ? item.vines : [{ look: item.growKind }];
+  return vines.map((v) => {
+    const kind = CLIMB_ROLES[v.look] ? v.look : CLIMB_ROLES[item.growKind] ? item.growKind : fallback;
+    return { full: grow === 'vol', role: { foliage: 'groen', kind, ...CLIMB_ROLES[kind], ...(v.flower ? { color: v.flower, bloom: v.bloom?.length ? v.bloom : CLIMB_ROLES[kind].bloom } : {}) } };
+  });
+}
+
+/** Ranken verdelen over de klimplanten: om en om (per staander of boog een andere soort). */
+export function splitVines(sup, crs) {
+  return crs.map((cr, i) => ({ cr, sup: sup.filter((_, k) => k % crs.length === i) })).filter((x) => x.sup.length);
+}
+
 export function climberRole(item, fallback = 'blauweregen') {
   const grow = item.grow || 'geen';
   if (grow === 'geen') return null;
@@ -595,12 +611,12 @@ const MODELS = {
       K.torus(R, 0.015, 0, H, sz * d * 0.4, C.black, { kind: 'metal', arc: Math.PI, rs: 20 });
     }
     for (let i = 0; i <= 8; i++) { const a = (i / 8) * Math.PI; K.rod([Math.cos(a) * R, H + Math.sin(a) * R, -d * 0.4], [Math.cos(a) * R, H + Math.sin(a) * R, d * 0.4], 0.008, C.black); }
-    const cr = climberRole(item, 'roos');
-    if (cr) K.object(ctx.vine(archVines([-d * 0.4, d * 0.4], R, H, cr.full), cr.role, 71, { full: cr.full }), 0, 0, 0);
+    const crs = climberRoles(item, 'roos');
+    if (crs.length) for (const [i, x] of splitVines(archVines([-d * 0.4, d * 0.4], R, H, crs[0].full), crs).entries()) K.object(ctx.vine(x.sup, x.cr.role, 71 + i, { full: x.cr.full }), 0, 0, 0);
   },
   klimplant: (K, w, d, ctx, item) => {
-    const cr = climberRole({ grow: 'vol', ...item }, 'groen');
-    K.object(ctx.vine(wallVines(w, 2.3, cr.full), cr.role, 81, { full: cr.full, face: [0, 0, 1], faceBoth: true }), 0, 0, 0);
+    const crs = climberRoles({ grow: 'vol', ...item }, 'groen');
+    for (const [i, x] of splitVines(wallVines(w, 2.3, crs[0].full), crs).entries()) K.object(ctx.vine(x.sup, x.cr.role, 81 + i, { full: x.cr.full, face: [0, 0, 1], faceBoth: true }), 0, 0, 0);
   },
   berceau: (K, w, d, ctx, item) => tunnel(K, w, d, ctx, item, C.black, 0.012),
   berceau_hout: (K, w, d, ctx, item) => tunnel(K, w, d, ctx, item, C.wood, 0.03),
@@ -779,16 +795,16 @@ function tunnel(K, w, d, ctx, item, col, t) {
     K.torus(R, t, x, H, 0, col, { kind: t > 0.02 ? 'wood' : 'metal', arc: Math.PI, rs: 20, ry: Math.PI / 2 });
   }
   for (let k = 0; k <= 6; k++) { const a = (k / 6) * Math.PI; K.rod([-w / 2, H + Math.sin(a) * R, Math.cos(a) * R], [w / 2, H + Math.sin(a) * R, Math.cos(a) * R], t * 0.6, col); }
-  const cr = climberRole(item, 'roos');
-  if (!cr) return;
-  const full = cr.full;
+  const crs = climberRoles(item, 'roos');
+  if (!crs.length) return;
+  const full = crs[0].full;
   const sup = [];
   xs.forEach((x, i) => {
     if (!full && i % 2) return;
     for (const v of archVines([x], R, H, true, true)) sup.push(v);
   });
   if (full) for (let k = 1; k < 6; k++) { const a = (k / 6) * Math.PI; sup.push([[-w / 2, H + Math.sin(a) * R, Math.cos(a) * R], [w / 2, H + Math.sin(a) * R, Math.cos(a) * R]]); }
-  K.object(ctx.vine(sup, cr.role, 131, { full }), 0, 0, 0);
+  for (const [i, x] of splitVines(sup, crs).entries()) K.object(ctx.vine(x.sup, x.cr.role, 131 + i, { full }), 0, 0, 0);
 }
 
 /** Leifruit: stam met horizontale etages langs draden (tegen een muur of aan een rek). */

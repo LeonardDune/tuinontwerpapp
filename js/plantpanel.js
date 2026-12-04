@@ -407,11 +407,18 @@ export class PlantPanel {
         it.plants = it.plants.filter((x) => x.role);
         if (it.plants.length) it.role = it.plants[0].role; else { delete it.role; delete it.plants; it.noRole = true; }
         // een klimelement krijgt de begroeiing van de eerste klimplant (kleur in tekening en 3D)
+        // en elke klimplant zijn eigen kleur (it.vines): om en om per staander, in 2D en 3D
         if (kind === 'klim' && it.plants?.length) {
-          const p = plantById(rolesMap(doc)[it.plants[0].role]?.plant);
-          const look = climbLookFor(p);
-          if (look) { it.growKind = look; if (!it.grow || it.grow === 'geen') it.grow = 'vol'; }
-        }
+          const R = rolesMap(doc);
+          it.vines = it.plants.map((x) => {
+            const r = R[x.role], p = plantById(r?.plant);
+            const src = p || r || {};
+            const blooms = (src.bloom || []).length && src.form !== 'blad';
+            return { look: climbLookFor(p) || 'groen', flower: blooms ? src.color : null, bloom: blooms ? src.bloom : [] };
+          });
+          it.growKind = it.vines[0].look;
+          if (!it.grow || it.grow === 'geen') it.grow = 'vol';
+        } else if (kind === 'klim') delete it.vines;
       }, 'el-plants');
       draw();
     };

@@ -47,7 +47,14 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await pick('bosrank');
   let st = await page.evaluate(() => { const a = window.app; const it = a.store.findItem('P').item; const R = Object.fromEntries(a.store.doc.planting.roles.map((r) => [r.id, r])); return { plants: it.plants.map((x) => R[x.role].label), grow: it.growKind, role: it.role === it.plants[0].role }; });
   assert(st.plants.length === 2 && /Klimroos/.test(st.plants[0]) && /Bosrank/.test(st.plants[1]) && st.role, `twee klimplanten op de pergola: ${st.plants.join(' en ')}`);
-  assert(st.grow === 'roos', 'de tekening en 3D volgen de eerste klimplant (klimroos)');
+  assert(st.grow === 'roos', 'de begroeiing begint met de eerste klimplant (klimroos)');
+  const vines = await page.evaluate(async () => {
+    const S = await import('./js/stencils.js'); const M = await import('./js/models3d.js');
+    const it = window.app.store.findItem('P').item;
+    return { vines: it.vines, k2d: S.climbKinds(it).map((k) => k.flower), k3d: M.climberRoles(it).map((r) => r.role.color), split: M.splitVines([1, 2, 3, 4, 5], M.climberRoles(it)).map((x) => x.sup.length) };
+  });
+  assert(vines.vines?.length === 2 && vines.k2d[0] !== vines.k2d[1] && vines.k3d[0] === vines.k2d[0] && vines.k3d[1] === vines.k2d[1], `elke klimplant zijn eigen kleur, in 2D en 3D (${vines.k2d.join(' en ')})`);
+  assert(vines.split.join() === '3,2', 'in 3D om en om per staander verdeeld');
   const total = await dlg.locator('.total').innerText();
   assert(/Samen 6 planten/.test(total), `aantal automatisch (één per staander, aan twee kanten): ${total}`);
   await page.screenshot({ path: path.join(OUT, 'element-planten.png') });

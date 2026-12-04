@@ -14,7 +14,7 @@ import { PLANTS, plantById, roleFromPlant } from './plantdb.js';
 import { plantForStencil, stencilPlantSpec } from './planting.js';
 import { plantShape } from './plantdraw.js';
 import { stonesList } from './scatter.js';
-import { stencilModel, openingModel, hasModel, buildHouse, buildCanopy, climberRole, wallVines } from './models3d.js';
+import { stencilModel, openingModel, hasModel, buildHouse, buildCanopy, climberRole, climberRoles, splitVines, wallVines } from './models3d.js';
 import { buildVine, Geo, CELL, buildPlant, buildShrub, buildTree, buildLawnTuft, drawAtlas, drawHedgeTile } from './flora3d.js';
 import { wallShape } from './walls.js';
 import { FENCES } from './fences.js';
@@ -691,7 +691,8 @@ export function buildGarden(T, doc, opts = {}) {
       }
     }
     // klimplanten: langs de palen omhoog en over de balken
-    const cr = climberRole(item);
+    const crs = climberRoles(item);
+    const cr = crs[0];
     if (cr) {
       const sup = [];
       const W3 = (u, v, y) => { const [x, z] = P(u, v); return [x, y, z]; };
@@ -700,7 +701,7 @@ export function buildGarden(T, doc, opts = {}) {
       const cstep = item.symbol === 'pergolalatten' ? 0.3 : 0.55;
       let k = 0;
       for (let u = -w / 2 + 0.1; u <= w / 2 - 0.05; u += cstep, k++) if (cr.full ? k % 2 === 0 : k % 4 === 0) sup.push([W3(u, -d / 2, h + 0.14), W3(u, 0, h + 0.16), W3(u, d / 2, h + 0.14)]);
-      add(mctx.vine(sup, cr.role, hashId(item.id), { full: cr.full }), 'klimplant');
+      for (const [i, x] of splitVines(sup, crs).entries()) add(mctx.vine(x.sup, x.cr.role, hashId(item.id) + i, { full: cr.full }), 'klimplant');
     }
     stats.frames++;
   }

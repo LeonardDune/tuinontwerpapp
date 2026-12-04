@@ -280,11 +280,19 @@ function foliage(g, centers, r, lw, kind, seed, line) {
   g.restore();
 }
 
+/** De klimplanten van een element als tekenstijlen (blad en bloemkleur); bij meerdere soorten elk een eigen kleur. */
+export function climbKinds(it, fallback = 'blauweregen') {
+  const base = (look) => CLIMBERS[look] || CLIMBERS[it?.growKind] || CLIMBERS[fallback];
+  if (it?.vines?.length) return it.vines.map((v) => ({ ...base(v.look), ...(v.flower ? { flower: v.flower, fruit: null } : {}) }));
+  return [base(it?.growKind || fallback)];
+}
+
 /** Begroeiing over een pergola: plantgaten bij de palen en bladmassa over het dak. */
 function climbOver(g, w, h, lw, it, posts) {
   const grow = it?.grow || 'geen';
   if (grow === 'geen') return;
-  const kind = CLIMBERS[it?.growKind || 'blauweregen'] || CLIMBERS.blauweregen;
+  const kinds = climbKinds(it);
+  const kind = kinds[0];
   const part = grow === 'deels';
   const step = Math.max(0.35, Math.min(0.6, Math.min(w, h) / 3));
   const centers = [];
@@ -296,14 +304,18 @@ function climbOver(g, w, h, lw, it, posts) {
       centers.push([x, y]);
     }
   }
-  foliage(g, centers, step * 0.75, lw, kind, Math.round(w * 13 + h * 7));
+  // meerdere klimplanten: elk een eigen strook over de lengte (in de volgorde van de lijst)
+  if (kinds.length > 1) {
+    const n = kinds.length;
+    kinds.forEach((k, i) => foliage(g, centers.filter(([x]) => Math.min(n - 1, Math.floor(((x + w / 2) / w) * n)) === i), step * 0.75, lw, k, Math.round(w * 13 + h * 7) + i));
+  } else foliage(g, centers, step * 0.75, lw, kind, Math.round(w * 13 + h * 7));
   // plantgaten bij de palen (bij deels: alleen aan het begin)
   const planted = part ? posts.filter(([x]) => x < -w / 2 + w * 0.3) : posts;
   g.save();
   g.strokeStyle = hexA('#5b4a32', 1); g.lineWidth = lw * 0.8;
   for (const [x, y] of planted) {
     const oy = y + (y >= 0 ? 0.18 : -0.18);
-    g.fillStyle = hexA(kind.leaf, 0.5);
+    g.fillStyle = hexA(kinds[Math.min(kinds.length - 1, Math.floor(((x + w / 2) / w) * kinds.length))].leaf, 0.5);
     g.beginPath(); g.arc(x, oy, 0.09, 0, TAU); g.fill(); g.stroke();
     g.beginPath(); g.moveTo(x, oy); g.lineTo(x, y); g.stroke();
   }
@@ -1916,7 +1928,7 @@ export const STENCILS = [
     id: 'klimplant', name: 'Klimplant (langs muur, schutting of hek)', cat: 'Pergola\'s & klimplanten', round: false, w: 2.5, h: 0.5, color: '#4f7f36', climbPlant: true, defaults: { grow: 'vol', growKind: 'groen' },
     draw(g, w, h, c, lw, paper, it) {
       // bovenkant = de muur of het hek; het plantgat staat ervoor (onder)
-      const kind = CLIMBERS[it?.growKind || 'groen'] || CLIMBERS.groen;
+      const kinds = climbKinds(it, 'groen');
       const px = -w / 2 + Math.min(0.35, w * 0.15), py = h * 0.18;
       const band = [];
       const n = Math.max(3, Math.round(w / 0.35));
@@ -1927,7 +1939,7 @@ export const STENCILS = [
       for (let i = 0; i < band.length; i += 2) { g.moveTo(px, py); g.quadraticCurveTo(px, band[i][1], band[i][0], band[i][1]); }
       g.stroke();
       g.restore();
-      foliage(g, band, Math.min(h * 0.42, w / n * 0.95), lw, kind, 7, c);
+      kinds.forEach((k, i) => foliage(g, band.filter((_, j) => Math.min(kinds.length - 1, Math.floor((j / band.length) * kinds.length)) === i), Math.min(h * 0.42, w / n * 0.95), lw, k, 7 + i, c));
       g.save();
       g.fillStyle = hexA(c, 0.35);
       g.beginPath(); g.ellipse(px, py, h * 0.22, h * 0.22, 0, 0, TAU); g.fill(); g.stroke();
