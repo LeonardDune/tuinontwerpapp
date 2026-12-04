@@ -22,6 +22,7 @@ import { formatLength, formatArea } from './units.js';
 import {
   dist, bbox, distToSegment, pointInPolygon, polygonArea, polygonCentroid, matApply, rotate,
 } from './geom.js';
+import { drawCable } from './electra.js';
 
 const pathCache = new WeakMap();
 
@@ -485,6 +486,7 @@ function tracePath(g, item) {
 
 function drawShape(g, item, rc) {
   if (item.points.length < 2) return;
+  if (item.cable) return drawCable(g, item, rc, { paperToWorld, drawLabel });
   if (item.wall) return drawWall(g, item, rc);
   if (item.group) return drawGroup(g, item, rc);
   if (isBed(item)) return drawBed(g, item, rc);

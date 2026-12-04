@@ -17,6 +17,7 @@ import {
   dist, DEG, pointInPolygon, matMul, matTranslate, matScale,
   simplify, distToSegment, clamp, polygonArea,
 } from './geom.js';
+import { CABLES } from './electra.js';
 
 const round4 = (v) => Math.round(v * 10000) / 10000;
 const roundPt = (p) => p.map((v, i) => (i < 2 ? round4(v) : Math.round(v * 100) / 100));
@@ -1173,6 +1174,32 @@ export class WallTool extends ShapeTool {
     const F = FENCES[this.app.state.fenceType];
     if (F) return { wall: true, fence: this.app.state.fenceType, color: F.color, width: F.t, height: F.height };
     return { wall: true, color: '#2f2f2f', width: this.thickness() };
+  }
+
+  drawWorld(g, rc) {
+    if (!this.poly || this.poly.length < 2) return;
+    drawItem(g, { type: 'shape', kind: 'line', points: this.poly, ...this.props() }, rc);
+  }
+}
+
+/** Kabel of leiding tekenen (state.cableType), punt voor punt zoals een muur. */
+export class CableTool extends ShapeTool {
+  constructor(app) {
+    super(app, 'polygon');
+  }
+
+  finish(closed) {
+    if (!this.poly) return;
+    const pts = this.poly.filter((p, i, arr) => i === 0 || dist(p, arr[i - 1]) > 1e-6);
+    this.poly = null;
+    this.app.updatePolygonUI(false);
+    if (pts.length < 2) { this.app.requestRender(); return; }
+    this.commitItem({ type: 'shape', id: uid(), kind: closed && pts.length > 2 ? 'polygon' : 'line', points: pts.map(roundPt), ...this.props() });
+  }
+
+  props() {
+    const k = CABLES[this.app.state.cableType] ? this.app.state.cableType : 'k230';
+    return { cable: k, color: CABLES[k].color, width: 0.02 };
   }
 
   drawWorld(g, rc) {

@@ -1,0 +1,61 @@
+// Tuinverlichting en elektra: stencils, kabels tekenen als lijn, lengtes, vermogen en controles.
+const { chromium } = require('playwright');
+const path = require('path');
+const BASE = process.env.BASE || 'http://localhost:8123/';
+const OUT = process.env.OUT || path.join(__dirname, 'out');
+function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  ✓', m); }
+
+(async () => {
+  const b = await chromium.launch();
+  const page = await b.newPage({ viewport: { width: 1400, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  await page.goto(BASE);
+  await page.waitForFunction(() => window.app && window.app.ready);
+  const cats = await page.evaluate(async () => {
+    const S = await import('./js/stencils.js');
+    const n = (c) => S.STENCILS.filter((s) => s.cat === c).length;
+    return { licht: n('Verlichting'), elek: n('Elektra'), cats: S.STENCIL_CATEGORIES };
+  });
+  assert(cats.licht >= 8 && cats.elek >= 10 && cats.cats.includes('Verlichting') && cats.cats.includes('Elektra'), `stencils: ${cats.licht} voor verlichting, ${cats.elek} voor elektra`);
+  await page.evaluate(async () => {
+    const a = window.app; const { newDoc } = await import('./js/model.js');
+    const d = newDoc('Licht');
+    d.layers[0].items.push(
+      { type: 'stencil', id: 'MK', symbol: 'el_meterkast', x: 0, y: 0, w: 0.45, h: 0.3, rot: 0, color: '#c0392b' },
+      { type: 'stencil', id: 'L1', symbol: 'lamp_paal', x: 8, y: 0, w: 0.3, h: 0.3, rot: 0, color: '#3c4045' },
+      { type: 'stencil', id: 'L2', symbol: 'lamp_bolder', x: 8, y: 4, w: 0.22, h: 0.22, rot: 0, color: '#3c4045' },
+      { type: 'stencil', id: 'S1', symbol: 'spot_prik', x: 3, y: 5, w: 0.25, h: 0.12, rot: 0, color: '#3c4045' },
+    );
+    a.openDoc(d, true); a.cam.zoom = 60; a.cam.rot = 0; a.cam.x = 200; a.cam.y = 250; a.cameraChanged();
+  });
+  // kabel tekenen via het stencilvenster
+  await page.evaluate(() => window.app.setTool('stencil'));
+  await page.evaluate(() => document.getElementById('dlg-stencils').showModal());
+  await page.locator('#dlg-stencils button', { hasText: 'Grondkabel 230 V' }).first().click();
+  assert(await page.evaluate(() => window.app.state.tool === 'cable' && window.app.state.cableType === 'k230'), 'stencil "Grondkabel 230 V" start het tekenen van een kabel');
+  const scr = (x, y) => page.evaluate(([X, Y]) => { const a = window.app; const r = a.canvas.getBoundingClientRect(); const s = a.cam.toScreen ? a.cam.toScreen([X, Y]) : a.worldToScreen([X, Y]); return [r.left + s[0], r.top + s[1]]; }, [x, y]);
+  for (const [x, y] of [[0, 0], [8, 0], [8, 4]]) { const [sx, sy] = await scr(x, y); await page.mouse.click(sx, sy); await page.waitForTimeout(400); }
+  await page.keyboard.press('Enter');
+  const cable = await page.evaluate(async () => { const E = await import('./js/electra.js'); const c = window.app.store.doc.layers[0].items.find((i) => i.cable); return c && { type: c.cable, len: E.lineLength(c) }; });
+  assert(cable && cable.type === 'k230' && Math.abs(cable.len - 12) < 0.3, `kabel getekend: ${cable?.type}, ${cable?.len?.toFixed(1)} m`);
+  await page.screenshot({ path: path.join(OUT, 'elektra.png') });
+  const sum = await page.evaluate(async () => { const E = await import('./js/electra.js'); return E.electraSummary(window.app.store.doc); });
+  const cab = sum.cables.find((c) => c.key === 'k230');
+  assert(cab && cab.order === Math.ceil(cab.m * 1.1), `bestellen met 10% reserve: ${cab.order} m`);
+  assert(sum.w230 === 12 && sum.w12 === 5, `vermogen: ${sum.w230} W op 230 V, ${sum.w12} W op 12 V`);
+  const ch = Object.fromEntries(sum.checks.map((c) => [c.label, c]));
+  assert(ch.Aangesloten.ok === false && /1 lamp zonder kabel/.test(ch.Aangesloten.text), `controle: ${ch.Aangesloten.text}`);
+  assert(ch.Trafo.ok === false && ch.Aansluiting.ok === true && ch.Veiligheid, 'controle: trafo ontbreekt, aansluiting op het huis aanwezig, veiligheidsadvies');
+  // overzicht via de balk
+  await page.evaluate(() => { const a = window.app; a.setTool('lasso'); a.setSelection(new Set([a.store.doc.layers[0].items.find((i) => i.cable).id])); a.updateSelectionUI(); });
+  assert(/12(,0)? m/.test(await page.locator('#selection-bar').innerText()), 'de balk toont de lengte van de kabel');
+  await page.click('#selection-bar [data-act="electra"]');
+  const txt = await page.locator('#dlg-electra').innerText();
+  assert(/Grondkabel 230 V/.test(txt) && /Staande tuinlamp/.test(txt) && /Trafo/.test(txt), 'Elektra-overzicht met kabels, lampen en controle');
+  await page.screenshot({ path: path.join(OUT, 'elektra-overzicht.png') });
+  assert(!errors.length, 'geen JavaScript-fouten' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  await b.close();
+  console.log('Alle elektratests geslaagd.');
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -1,5 +1,5 @@
 // Service worker: de app werkt offline. Kaarttegels en adreszoeken gaan altijd via het netwerk.
-const VERSION = 'tuinontwerp-v123';
+const VERSION = 'tuinontwerp-v124';
 const SHELL = [
   './',
   'index.html',
@@ -41,6 +41,7 @@ const SHELL = [
   'js/agm.js',
   'js/moestuin.js',
   'js/colour.js',
+  'js/electra.js',
   'data/nlnamen.json',
   'js/composer.js',
   'js/planttool.js',

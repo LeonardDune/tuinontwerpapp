@@ -19,6 +19,7 @@ import { openPlantList } from './plantlist.js';
 import { loadEsveld, importEsveld, removeEsveld, ESVELD } from './esveld.js';
 import { loadGroenten } from './groenten.js';
 import { gardenPlants } from './moestuin.js';
+import { CABLES, lineLength, electraSummary, isElectric } from './electra.js';
 import { loadNames, applyNames, NLNAMES } from './nlnamen.js';
 import { loadAgm, importAgm, removeAgm, applyAgm, AGM } from './agm.js';
 
@@ -28,7 +29,7 @@ import { ELEMENT_KINDS, elementKind, elementCounts } from './elplants.js';
 import { planExport, exportPdf, exportPng, downloadBlob, safeFilename, contentBox, shareOrDownload } from './export.js';
 import { hydrateIcons, icon } from './icons.js';
 import {
-  DrawTool, EraserTool, ShapeTool, WallTool, DimTool, TextTool, StencilTool, CalibrateTool, PanTool, snapPoint,
+  DrawTool, EraserTool, ShapeTool, WallTool, CableTool, DimTool, TextTool, StencilTool, CalibrateTool, PanTool, snapPoint,
 } from './tools.js';
 import { dist, DEG, normAngle, matTranslate, matMul, matScale, rotate, polygonArea } from './geom.js';
 import { SunPanel } from './sunpanel.js';
@@ -99,7 +100,7 @@ const DEFAULT_STATE = {
 };
 
 // Gereedschappen waarvan de invoer langs een liniaal/driehoek/gradenboog wordt geleid
-const GUIDE_TOOLS = new Set(['draw', 'eraser', 'line', 'rect', 'circle', 'polygon', 'wall', 'area', 'dim', 'calibrate']);
+const GUIDE_TOOLS = new Set(['draw', 'eraser', 'line', 'rect', 'circle', 'polygon', 'wall', 'cable', 'area', 'dim', 'calibrate']);
 
 class App {
   constructor() {
@@ -130,6 +131,7 @@ class App {
       circle: new ShapeTool(this, 'circle'),
       polygon: new ShapeTool(this, 'polygon'),
       wall: new WallTool(this),
+      cable: new CableTool(this),
       area: new ShapeTool(this, 'area'),
       dim: new DimTool(this),
       text: new TextTool(this),
@@ -658,7 +660,7 @@ class App {
       if (!this.mode) {
         this.sun.hoverAt(this.makeEvent(e, s));
         this.tool.hover(this.makeEvent(e, s));
-        if ((this.state.tool === 'polygon' || this.state.tool === 'wall') && this.tool.poly) this.tool.move(this.makeEvent(e, s));
+        if ((this.state.tool === 'polygon' || this.state.tool === 'wall' || this.state.tool === 'cable') && this.tool.poly) this.tool.move(this.makeEvent(e, s));
         if (this.tool.cur !== undefined || this.tool.poly) this.requestRender();
       }
       return;
@@ -1188,7 +1190,7 @@ class App {
       this.requestRender();
       return;
     }
-    if (k === 'enter' && (this.state.tool === 'polygon' || this.state.tool === 'wall')) { this.tool.finishPolygon(); return; }
+    if (k === 'enter' && (this.state.tool === 'polygon' || this.state.tool === 'wall' || this.state.tool === 'cable')) { this.tool.finishPolygon(); return; }
     const map = { p: 'draw', b: 'plant', k: 'pave', e: 'eraser', l: 'lasso', m: 'dim', t: 'text', s: 'stencil', h: 'pan', v: 'area', w: 'wall' };
     if (map[k]) { this.setTool(map[k]); return; }
     if (k === 'r') { this.toggleGuide('ruler'); return; }
@@ -1298,7 +1300,7 @@ class App {
     // selectiebalk
     for (const b of $$('#polygon-bar [data-poly]')) {
       b.addEventListener('click', () => {
-        const t = this.state.tool === 'wall' ? this.tools.wall : this.tools.polygon;
+        const t = this.state.tool === 'wall' ? this.tools.wall : this.state.tool === 'cable' ? this.tools.cable : this.tools.polygon;
         if (b.dataset.poly === 'close') t.closePolygon();
         else if (b.dataset.poly === 'finish') t.finishPolygon();
         else t.cancel();
@@ -1481,6 +1483,14 @@ class App {
       sel.innerHTML = `<option value="">Muur</option><optgroup label="Tuinafscheiding">${Object.entries(FENCES).filter(([, f]) => f.use === 'tuin').map(([k, f]) => `<option value="${k}" ${k === ft ? 'selected' : ''}>${f.name}</option>`).join('')}</optgroup><optgroup label="Terrasafscheiding">${Object.entries(FENCES).filter(([, f]) => f.use === 'terras').map(([k, f]) => `<option value="${k}" ${k === ft ? 'selected' : ''}>${f.name}</option>`).join('')}</optgroup>`;
       sel.addEventListener('change', () => { this.state.fenceType = sel.value || null; this.persistSettings(); this.renderOptions(); this.requestRender(); });
       add(sel);
+    }
+    if (t === 'cable') {
+      const sel = document.createElement('select');
+      sel.title = 'Soort kabel of leiding';
+      sel.innerHTML = Object.entries(CABLES).map(([k, c]) => `<option value="${k}" ${k === (this.state.cableType || 'k230') ? 'selected' : ''}>${c.name}</option>`).join('');
+      sel.addEventListener('change', () => { this.state.cableType = sel.value; this.persistSettings(); this.requestRender(); });
+      add(sel);
+      add(this.hint('Tik de punten van de kabel; dubbeltik/Enter = stoppen. Trek de kabel tot aan elke lamp of elk stopcontact. Overzicht: selecteer een kabel ▸ Elektra-overzicht.'));
     }
     if (t === 'wall' && FENCES[this.state.fenceType]) {
       add(this.hint('Tik de punten van het hek; dubbeltik/Enter = stoppen. Poorten: Stencils › Hekwerk en poorten.'));
@@ -2030,9 +2040,18 @@ class App {
         name.textContent = def.name;
         b.appendChild(name);
         const size = document.createElement('small');
-        size.textContent = def.fenceTool ? 'tekenen als lijn' : def.round && def.w === def.h ? `Ø ${String(def.w).replace('.', ',')} m` : `${String(def.w).replace('.', ',')} × ${String(def.h).replace('.', ',')} m`;
+        size.textContent = def.fenceTool || def.cableTool ? 'tekenen als lijn' : def.round && def.w === def.h ? `Ø ${String(def.w).replace('.', ',')} m` : `${String(def.w).replace('.', ',')} × ${String(def.h).replace('.', ',')} m`;
         b.appendChild(size);
         b.addEventListener('click', () => {
+          if (def.cableTool) {
+            // kabels en leidingen teken je als lijn
+            this.state.cableType = def.cableTool;
+            this.persistSettings();
+            $('#dlg-stencils').close();
+            this.setTool('cable', true);
+            this.toast(`${CABLES[def.cableTool].name}: tik punt voor punt van de aansluiting naar de lampen of stopcontacten; dubbeltik of Enter om te stoppen.`, 4500);
+            return;
+          }
           if (def.fenceTool) {
             // hekwerk teken je als lijn, net als een muur
             this.state.fenceType = def.fenceTool;
@@ -2249,6 +2268,7 @@ class App {
     const fmt = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('nl-NL', { maximumFractionDigits: d });
     const field = (key, label, value, unit, steps = false) => `<label class="pf">${label}${steps ? `<button type="button" class="step" data-step="${key}:-1" title="−15°">−</button>` : ''}<input data-k="${key}" inputmode="decimal" value="${value}">${steps ? `<button type="button" class="step" data-step="${key}:1" title="+15°">+</button>` : ''}<span>${unit}</span></label>`;
     const typeName = (i) => {
+      if (i.cable) return CABLES[i.cable]?.name || 'Kabel';
       if (i.wall) return i.fence ? (FENCES[i.fence]?.name || 'Hek') : 'Muur';
       if (isGroup(i)) return 'Groep';
       if (isBed(i)) return 'Plantvak';
@@ -2291,6 +2311,16 @@ class App {
         html += `<button type="button" class="tgl" data-act="edittext" title="Tekst wijzigen (of dubbeltik op de tekst)">Tekst wijzigen</button>`;
       }
       if (it.type === 'plant') html += roleSelect(it.role, false);
+      if (it.type === 'shape' && it.cable) {
+        html += `<select data-k="cableType" title="Soort kabel of leiding">${Object.entries(CABLES).map(([k, c]) => `<option value="${k}" ${k === it.cable ? 'selected' : ''}>${c.name}</option>`).join('')}</select>`;
+        html += `<span class="pinfo" title="Lengte van de kabel (bestel ±10% extra)">${fmt(lineLength(it), 1)} m</span>`;
+      }
+      if (it.type === 'stencil' && STENCIL_MAP[it.symbol]?.light && STENCIL_MAP[it.symbol].light.volt) {
+        const L = STENCIL_MAP[it.symbol].light;
+        html += field('watt', 'Vermogen', String(it.watt ?? L.watt), 'W');
+        html += `<select data-k="volt" title="Spanning"><option value="230" ${(it.volt ?? L.volt) === 230 ? 'selected' : ''}>230 V</option><option value="12" ${(it.volt ?? L.volt) === 12 ? 'selected' : ''}>12/24 V</option></select>`;
+      }
+      if ((it.type === 'shape' && it.cable) || (it.type === 'stencil' && isElectric(it.symbol))) html += `<button type="button" class="tgl" data-act="electra" title="Kabellengtes, lampen, vermogen en controles van de hele tuin">Elektra-overzicht</button>`;
       const elKind = it.type === 'stencil' && items.length === 1 ? elementKind(it.symbol) : null;
       if (elKind) {
         // planten in of bij een los element: één of meer soorten uit de database
@@ -2581,11 +2611,34 @@ class App {
     bar.querySelector('[data-act="deleteBond"]')?.addEventListener('click', () => this.deleteBondBlock());
     bar.querySelector('[data-act="reshape"]')?.addEventListener('click', () => this.applyProperty('reshape'));
     bar.querySelector('[data-act="clipPlants"]')?.addEventListener('click', () => this.applyProperty('clipPlants'));
+    bar.querySelector('[data-act="electra"]')?.addEventListener('click', () => this.openElectra());
     bar.querySelector('[data-act="elplants"]')?.addEventListener('click', () => this.plantPanel.openElementPlants([...this.selection][0]));
     bar.querySelector('[data-act="openbed"]')?.addEventListener('click', () => {
       if (this.plantPanel.el.hidden) this.plantPanel.open(); else this.plantPanel.render();
     });
     for (const b of bar.querySelectorAll('[data-plan]')) b.addEventListener('click', () => this.planAction(b.dataset.plan));
+  }
+
+  /** Elektra-overzicht van de hele tuin: kabels (met reserve), lampen, vermogen, aansluitpunten en controles. */
+  openElectra() {
+    let dlg = document.getElementById('dlg-electra');
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlg-electra'; document.body.appendChild(dlg); }
+    const S = electraSummary(this.store.doc);
+    const m1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+    const check = (c) => `<li class="${c.ok === true ? 'ok' : c.ok === false ? 'bad' : 'open'}"><b>${c.ok === true ? '✓' : c.ok === false ? '✗' : '?'} ${escapeHtml(c.label)}</b> <span>${escapeHtml(c.text)}</span></li>`;
+    dlg.innerHTML = `
+      <form method="dialog" class="dlg wide electra">
+        <header><h2>Elektra-overzicht</h2><button class="x" value="close">${icon('close')}</button></header>
+        <h3>Kabels en leidingen</h3>
+        ${S.cables.length ? `<table><thead><tr><th>Soort</th><th>Getekend</th><th>Bestellen (+10%)</th><th>Aanleg</th></tr></thead><tbody>${S.cables.map((c) => `<tr><td>${escapeHtml(c.name)}</td><td>${m1(c.m)} m</td><td>${c.order} m</td><td><small>${escapeHtml(c.depth)}</small></td></tr>`).join('')}</tbody></table>` : '<p class="hint">Nog geen kabels getekend (Stencils ▸ Elektra).</p>'}
+        <h3>Lampen</h3>
+        ${S.lamps.length ? `<table><thead><tr><th>Lamp</th><th>Aantal</th><th>Spanning</th><th>Vermogen</th></tr></thead><tbody>${S.lamps.map((l) => `<tr><td>${escapeHtml(l.name)}</td><td>${l.n}</td><td>${l.volt ? `${l.volt} V` : 'zonne-energie'}</td><td>${l.n} × ${l.watt} W</td></tr>`).join('')}</tbody></table><p class="hint">Totaal: ${S.w230} W op 230 V${S.w12 ? `, ${S.w12} W op 12/24 V` : ''}.</p>` : '<p class="hint">Nog geen lampen (Stencils ▸ Verlichting).</p>'}
+        ${S.points.length ? `<h3>Aansluitpunten</h3><ul class="plain">${S.points.map((p) => `<li>${p.n} × ${escapeHtml(p.name)}</li>`).join('')}</ul>` : ''}
+        ${S.checks.length ? `<h3>Controle</h3><ul class="checks">${S.checks.map(check).join('')}</ul>` : ''}
+        <p class="hint">Dit is een ontwerp, geen installatietekening. Laat 230 V buiten aanleggen door een erkend installateur.</p>
+        <footer><span class="spacer"></span><button value="close">Sluiten</button></footer>
+      </form>`;
+    dlg.showModal();
   }
 
   /** Oppervlak en geschat aantal planten van een plantvak (basis, zonder groepen) of groep. */
@@ -3078,6 +3131,17 @@ class App {
           break;
         case 'grow':
           for (const i of items) if (i.type === 'stencil' && STENCIL_MAP[i.symbol]?.climb && GROW[raw]) i.grow = raw;
+          break;
+        case 'cableType':
+          for (const i of items) if (i.type === 'shape' && i.cable && CABLES[raw]) { i.cable = raw; i.color = CABLES[raw].color; }
+          break;
+        case 'watt': {
+          const v = parseFloat(String(raw).replace(',', '.'));
+          for (const i of items) if (i.type === 'stencil' && STENCIL_MAP[i.symbol]?.light) { if (v > 0) i.watt = v; else delete i.watt; }
+          break;
+        }
+        case 'volt':
+          for (const i of items) if (i.type === 'stencil' && STENCIL_MAP[i.symbol]?.light) i.volt = Number(raw);
           break;
         case 'growKind':
           for (const i of items) if (i.type === 'stencil' && CLIMBERS[raw] && (STENCIL_MAP[i.symbol]?.climb || STENCIL_MAP[i.symbol]?.climbPlant)) i.growKind = raw;

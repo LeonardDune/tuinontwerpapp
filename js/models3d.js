@@ -263,6 +263,23 @@ function pot(K, x, z, r, h, color, square = false) {
  * ctx: { leafMat, hedgeMat(color), month, plant(spec, seed) → Mesh, tree(spec, seed) → Mesh, season(role) → { leaf, flower, bare } }
  */
 const MODELS = {
+  // ---- verlichting en elektra
+  lamp_paal: (K, w) => { K.cyl(0.035, 0.035, 0.85, 0, 0, 0, C.anthracite, { kind: 'metal', seg: 10 }); K.cyl(w * 0.35, w * 0.3, 0.16, 0, 0.85, 0, '#fff3c4', { seg: 16 }); K.cyl(w * 0.42, w * 0.42, 0.03, 0, 1.01, 0, C.anthracite, { kind: 'metal', seg: 16 }); },
+  lamp_bolder: (K, w) => { K.cyl(w * 0.42, w * 0.42, 0.42, 0, 0, 0, C.anthracite, { kind: 'metal', seg: 16 }); K.cyl(w * 0.38, w * 0.38, 0.08, 0, 0.42, 0, '#fff3c4', { seg: 16 }); K.cyl(w * 0.45, w * 0.45, 0.03, 0, 0.5, 0, C.anthracite, { kind: 'metal', seg: 16 }); },
+  lamp_wand: (K, w, d) => { K.box(w * 0.5, 0.2, d * 0.6, 0, 1.8, -d * 0.2, C.anthracite, { kind: 'metal' }); K.box(w * 0.4, 0.04, d * 0.5, 0, 1.78, -d * 0.2, '#fff3c4'); },
+  spot_grond: (K, w) => { K.cyl(w / 2, w / 2, 0.015, 0, 0, 0, C.metal, { kind: 'metal', seg: 16 }); K.cyl(w * 0.3, w * 0.3, 0.018, 0, 0, 0, '#fff3c4', { seg: 16 }); },
+  spot_prik: (K, w, d) => { K.rod([0, 0, 0], [0, 0.2, 0], 0.008, C.anthracite); K.cyl(d * 0.35, d * 0.5, w * 0.6, 0, 0.2, 0, C.anthracite, { kind: 'metal', seg: 12, rz: -Math.PI / 2.6 }); },
+  lamp_solar: (K, w) => { K.rod([0, 0, 0], [0, 0.35, 0], 0.01, C.anthracite); K.cyl(w * 0.45, w * 0.4, 0.08, 0, 0.35, 0, '#fff3c4', { seg: 14 }); K.box(w * 0.6, 0.02, w * 0.6, 0, 0.43, 0, '#2e4a6b'); },
+  el_wcd_paal: (K, w, d) => { K.box(w * 0.5, 0.6, d * 0.5, 0, 0, 0, C.anthracite, { kind: 'metal' }); K.box(w * 0.42, 0.12, 0.02, 0, 0.4, d * 0.26, '#d9d9d9'); },
+  el_buitenkast: (K, w, d) => K.box(w, 0.6, d, 0, 0, 0, '#9aa0a6', { kind: 'metal' }),
+  spot_vijver: (K, w) => { K.cyl(w / 2, w / 2, 0.04, 0, -0.25, 0, C.metal, { kind: 'metal', seg: 14 }); K.cyl(w * 0.3, w * 0.3, 0.045, 0, -0.25, 0, '#fff3c4', { seg: 14 }); },
+  lamp_hang: (K, w) => { K.rod([0, 2.6, 0], [0, 2.3, 0], 0.005, C.black); K.sphere(w * 0.35, 0, 2.15, 0, '#fff0c0', { seg: 14 }); },
+  el_meterkast: (K, w, d) => K.box(w, 0.6, d * 0.5, 0, 0.9, 0, '#d9d9d9'),
+  el_wcd_muur: (K, w, d) => K.box(w * 0.4, w * 0.4, d * 0.3, 0, 0.35, 0, '#d9d9d9'),
+  el_schakelaar: (K, w, d) => K.box(w * 0.4, w * 0.4, d * 0.3, 0, 1.05, 0, '#d9d9d9'),
+  el_sensor: (K, w) => { K.box(w * 0.35, w * 0.25, w * 0.3, 0, 2.1, 0, C.white); K.sphere(w * 0.12, 0, 2.15, w * 0.15, '#2a2c2e', { seg: 10 }); },
+  el_trafo: (K, w, d) => K.box(w, 0.15, d, 0, 0, 0, C.anthracite, { kind: 'metal' }),
+  el_lasdoos: (K, w) => K.cyl(w / 2, w / 2, 0.08, 0, 0, 0, C.anthracite, { seg: 12 }),
   // ---- meubilair
   tafelrond: (K, w, d) => { table(K, Math.min(w, d) * 0.48, 0, 0.74, { round: true }); for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + Math.PI / 4; chairAt(K, Math.cos(a) * w * 0.36, Math.sin(a) * d * 0.36, 'hout'); } },
   tafel6: (K, w, d) => {

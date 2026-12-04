@@ -1044,7 +1044,63 @@ export function padStones(w, h, gapIn, seed) {
   return out;
 }
 
-export const STENCIL_CATEGORIES = ['Bomen', 'Heesters & planten', 'Hagen', 'Vaste planten', 'Potten & bakken', 'Pergola\'s & klimplanten', 'Meubilair', 'Bouw & water', 'Water', 'Regenwater', 'Stenen, tegels en klinkers', 'Stapstenen', 'Schermen en schuttingen', 'Hekwerk en poorten', 'Huis: deuren en ramen', 'Overig'];
+
+// ------------------------------------------------------------------ verlichting en elektra
+
+/** Lichtschijnsel rond een lamp (straal R in m), zacht aflopend. */
+function glow(g, R, alpha = 0.35) {
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, R);
+  gr.addColorStop(0, `rgba(255, 214, 90, ${alpha})`);
+  gr.addColorStop(0.5, `rgba(255, 214, 90, ${alpha * 0.35})`);
+  gr.addColorStop(1, 'rgba(255, 214, 90, 0)');
+  g.save(); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill(); g.restore();
+}
+
+/** Lichtbundel van een spot in de richting +x (lengte L, openingshoek in graden). */
+function beam(g, L, deg = 36, alpha = 0.32) {
+  const a = (deg * Math.PI) / 360;
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, L);
+  gr.addColorStop(0, `rgba(255, 214, 90, ${alpha})`);
+  gr.addColorStop(1, 'rgba(255, 214, 90, 0)');
+  g.save(); g.fillStyle = gr; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, L, -a, a); g.closePath(); g.fill(); g.restore();
+}
+
+/** Lampsymbool: cirkel met een kruis (zoals op installatietekeningen). */
+function lampSymbol(g, r, c, lw) {
+  g.save();
+  g.fillStyle = '#fff6d0'; g.strokeStyle = c; g.lineWidth = lw;
+  g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.stroke();
+  const d = r * 0.7;
+  g.beginPath(); g.moveTo(-d, -d); g.lineTo(d, d); g.moveTo(d, -d); g.lineTo(-d, d); g.stroke();
+  g.restore();
+}
+
+/** Elektrasymbool: blokje of rondje met een korte letter (meterkast, schakelaar, trafo …). */
+function elecSymbol(g, w, h, c, lw, text, round = false) {
+  g.save();
+  g.fillStyle = '#ffffff'; g.strokeStyle = c; g.lineWidth = lw * 1.2;
+  g.beginPath();
+  if (round) g.arc(0, 0, Math.min(w, h) / 2, 0, TAU); else g.rect(-w / 2, -h / 2, w, h);
+  g.fill(); g.stroke();
+  g.fillStyle = c;
+  g.font = `700 ${Math.min(w, h) * 0.42}px system-ui, sans-serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 0, Math.min(w, h) * 0.03);
+  g.restore();
+}
+
+/** Stopcontact: halve cirkel met twee pinnen en een streepje (randaarde). */
+function socketSymbol(g, r, c, lw) {
+  g.save();
+  g.fillStyle = '#ffffff'; g.strokeStyle = c; g.lineWidth = lw * 1.2;
+  g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.stroke();
+  g.fillStyle = c;
+  for (const x of [-r * 0.35, r * 0.35]) { g.beginPath(); g.arc(x, 0, r * 0.13, 0, TAU); g.fill(); }
+  g.beginPath(); g.moveTo(0, -r * 0.75); g.lineTo(0, -r * 0.45); g.stroke();
+  g.restore();
+}
+
+export const STENCIL_CATEGORIES = ['Bomen', 'Heesters & planten', 'Hagen', 'Vaste planten', 'Potten & bakken', 'Pergola\'s & klimplanten', 'Meubilair', 'Bouw & water', 'Water', 'Regenwater', 'Stenen, tegels en klinkers', 'Stapstenen', 'Schermen en schuttingen', 'Hekwerk en poorten', 'Huis: deuren en ramen', 'Verlichting', 'Elektra', 'Overig'];
 
 export const STENCILS = [
   // --- Bomen (maat = kroondiameter) ---
@@ -2628,6 +2684,101 @@ export const STENCILS = [
   },
 
   // --- Overig ---
+  // --- Verlichting (light: vermogen in W, spanning in V, bereik in m) ---
+  {
+    id: 'lamp_paal', name: 'Staande tuinlamp (paal)', cat: 'Verlichting', round: true, w: 0.3, h: 0.3, color: '#3c4045', light: { watt: 7, volt: 230, reach: 3 },
+    draw(g, w, h, c, lw) { glow(g, 3); lampSymbol(g, w / 2, c, lw); },
+  },
+  {
+    id: 'lamp_bolder', name: 'Bolderlamp (laag, langs een pad)', cat: 'Verlichting', round: true, w: 0.22, h: 0.22, color: '#3c4045', light: { watt: 5, volt: 230, reach: 1.5 },
+    draw(g, w, h, c, lw) { glow(g, 1.5); lampSymbol(g, w / 2, c, lw); },
+  },
+  {
+    id: 'lamp_wand', name: 'Buitenwandlamp', cat: 'Verlichting', round: false, w: 0.3, h: 0.18, color: '#3c4045', light: { watt: 7, volt: 230, reach: 3 },
+    draw(g, w, h, c, lw) {
+      g.save(); g.translate(0, h / 2); beam(g, 3, 150, 0.3); g.restore();
+      g.save(); g.fillStyle = hexA(c, 0.85); g.fillRect(-w / 2, -h / 2, w, h * 0.35); g.restore();
+      lampSymbol(g, h * 0.38, c, lw);
+    },
+  },
+  {
+    id: 'spot_grond', name: 'Grondspot (inbouw, naar boven)', cat: 'Verlichting', round: true, w: 0.15, h: 0.15, color: '#55595e', light: { watt: 4, volt: 12, reach: 1.2 },
+    draw(g, w, h, c, lw) { glow(g, 1.2, 0.4); g.save(); g.fillStyle = '#ffe9a6'; g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.arc(0, 0, w / 2, 0, TAU); g.fill(); g.stroke(); g.beginPath(); g.arc(0, 0, w / 4, 0, TAU); g.stroke(); g.restore(); },
+  },
+  {
+    id: 'spot_prik', name: 'Prikspot (op een plant of boom gericht)', cat: 'Verlichting', round: false, w: 0.25, h: 0.12, color: '#3c4045', light: { watt: 5, volt: 12, reach: 3, beam: 36 },
+    draw(g, w, h, c, lw) {
+      beam(g, 3, 36);
+      g.save(); g.fillStyle = hexA(c, 0.9); g.strokeStyle = c; g.lineWidth = lw;
+      g.beginPath(); g.moveTo(-w / 2, -h / 3); g.lineTo(w / 2, -h / 2); g.lineTo(w / 2, h / 2); g.lineTo(-w / 2, h / 3); g.closePath(); g.fill(); g.stroke();
+      g.restore();
+    },
+  },
+  {
+    id: 'spot_vijver', name: 'Vijverspot (onder water)', cat: 'Verlichting', round: true, w: 0.15, h: 0.15, color: '#2e6fb5', light: { watt: 3, volt: 12, reach: 1 },
+    draw(g, w, h, c, lw) { glow(g, 1, 0.3); lampSymbol(g, w / 2, c, lw); },
+  },
+  {
+    id: 'lamp_hang', name: 'Hanglamp of lampion (in boom of pergola)', cat: 'Verlichting', round: true, w: 0.3, h: 0.3, color: '#7a5233', light: { watt: 5, volt: 230, reach: 2.5 },
+    draw(g, w, h, c, lw) { glow(g, 2.5); g.save(); g.setLineDash([lw * 2, lw * 2]); g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.arc(0, 0, w / 2, 0, TAU); g.stroke(); g.restore(); lampSymbol(g, w * 0.3, c, lw); },
+  },
+  {
+    id: 'lamp_solar', name: 'Lamp op zonne-energie (geen kabel)', cat: 'Verlichting', round: true, w: 0.15, h: 0.15, color: '#55595e', light: { watt: 1, volt: 0, reach: 1 },
+    draw(g, w, h, c, lw) { glow(g, 1, 0.25); lampSymbol(g, w / 2, c, lw); g.save(); g.fillStyle = '#2e4a6b'; g.fillRect(-w * 0.25, -w * 0.25, w * 0.5, w * 0.5); g.restore(); },
+  },
+  {
+    id: 'lichtsnoer_lijn', name: 'Lichtsnoer (prikkabel)', cat: 'Verlichting', cableTool: 'lichtsnoer', w: 2.4, h: 0.3, color: '#d4a017',
+    draw(g, w, h) { g.save(); g.strokeStyle = '#d4a017'; g.lineWidth = h * 0.08; g.beginPath(); g.moveTo(-w / 2, 0); g.quadraticCurveTo(0, h * 0.8, w / 2, 0); g.stroke(); g.fillStyle = '#ffd54a'; for (let i = 1; i < 6; i++) { const t = i / 6, x = -w / 2 + w * t, y = 2 * t * (1 - t) * h * 0.8; g.beginPath(); g.arc(x, y, h * 0.18, 0, TAU); g.fill(); } g.restore(); },
+  },
+  // --- Elektra (elec.source = hier komt de stroom vandaan) ---
+  {
+    id: 'el_meterkast', name: 'Aansluiting meterkast (groep tuin)', cat: 'Elektra', round: false, w: 0.45, h: 0.3, color: '#c0392b', elec: { source: true },
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'MK'); },
+  },
+  {
+    id: 'el_buitenkast', name: 'Buitenkast / verdeelkast (met aardlek)', cat: 'Elektra', round: false, w: 0.45, h: 0.3, color: '#c0392b', elec: { source: true },
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'VK'); },
+  },
+  {
+    id: 'el_wcd_muur', name: 'Buitenstopcontact (aan de muur)', cat: 'Elektra', round: true, w: 0.3, h: 0.3, color: '#c0392b', elec: {},
+    draw(g, w, h, c, lw) { socketSymbol(g, w / 2, c, lw); },
+  },
+  {
+    id: 'el_wcd_paal', name: 'Tuinstopcontact op paal of zuil', cat: 'Elektra', round: true, w: 0.3, h: 0.3, color: '#c0392b', elec: {},
+    draw(g, w, h, c, lw) { g.save(); g.fillStyle = hexA(c, 0.15); g.fillRect(-w / 2, -h / 2, w, h); g.restore(); socketSymbol(g, w * 0.4, c, lw); },
+  },
+  {
+    id: 'el_schakelaar', name: 'Schakelaar', cat: 'Elektra', round: true, w: 0.25, h: 0.25, color: '#c0392b', elec: {},
+    draw(g, w, h, c, lw) { g.save(); g.strokeStyle = c; g.lineWidth = lw * 1.2; g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, w * 0.25, 0, TAU); g.fill(); g.stroke(); g.beginPath(); g.moveTo(w * 0.18, -h * 0.18); g.lineTo(w * 0.48, -h * 0.48); g.lineTo(w * 0.36, -h * 0.6); g.stroke(); g.restore(); },
+  },
+  {
+    id: 'el_sensor', name: 'Bewegingsmelder of schemerschakelaar', cat: 'Elektra', round: true, w: 0.3, h: 0.3, color: '#c0392b', elec: {},
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'S', true); },
+  },
+  {
+    id: 'el_trafo', name: 'Trafo 230 V → 12/24 V', cat: 'Elektra', round: false, w: 0.35, h: 0.25, color: '#e08a1e', elec: {},
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, '12V'); },
+  },
+  {
+    id: 'el_lasdoos', name: 'Lasdoos / aftakdoos (waterdicht)', cat: 'Elektra', round: true, w: 0.2, h: 0.2, color: '#c0392b', elec: {},
+    draw(g, w, h, c, lw) { g.save(); g.fillStyle = c; g.beginPath(); g.arc(0, 0, w / 2, 0, TAU); g.fill(); g.restore(); },
+  },
+  {
+    id: 'kabel_230', name: 'Grondkabel 230 V (YMvK)', cat: 'Elektra', cableTool: 'k230', w: 2.4, h: 0.3, color: '#c0392b',
+    draw(g, w, h, c) { g.save(); g.strokeStyle = c; g.lineWidth = h * 0.12; g.setLineDash([h * 0.9, h * 0.45]); g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.restore(); },
+  },
+  {
+    id: 'kabel_12', name: 'Laagspanningskabel 12/24 V', cat: 'Elektra', cableTool: 'k12', w: 2.4, h: 0.3, color: '#e08a1e',
+    draw(g, w, h, c) { g.save(); g.strokeStyle = c; g.lineWidth = h * 0.12; g.setLineDash([h * 0.45, h * 0.3]); g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.restore(); },
+  },
+  {
+    id: 'kabel_buis', name: 'Mantelbuis (leeg, voor later)', cat: 'Elektra', cableTool: 'buis', w: 2.4, h: 0.3, color: '#7f8c8d',
+    draw(g, w, h, c) { g.save(); g.strokeStyle = c; g.lineWidth = h * 0.12; g.setLineDash([h * 1.4, h * 0.35, h * 0.2, h * 0.35]); g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.restore(); },
+  },
+  {
+    id: 'kabel_data', name: 'Datakabel (buiten-UTP)', cat: 'Elektra', cableTool: 'data', w: 2.4, h: 0.3, color: '#2e6fb5',
+    draw(g, w, h, c) { g.save(); g.strokeStyle = c; g.lineWidth = h * 0.12; g.setLineDash([h * 0.15, h * 0.35]); g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.restore(); },
+  },
   {
     id: 'noordpijl', name: 'Noordpijl', cat: 'Overig', round: true, w: 2, h: 2, color: '#222222', fixedPaper: true,
     draw(g, w, h, c, lw) {
