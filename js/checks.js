@@ -5,6 +5,7 @@ import { plantById } from './plantdb.js';
 import { plantTraits, TRAITS, BED_FUNCTIONS } from './traits.js';
 import { monthState, roleAreas, rolesMap, HEIGHTS, HABITS, FORMS, isBed, shapePolygon } from './planting.js';
 import { polygonArea } from './geom.js';
+import { clash, toneName } from './colour.js';
 
 export const MOMENTS = [
   { m: 2, name: 'februari', look: 'structuur: groenblijvers, grassen, zaadhoofden' },
@@ -84,6 +85,18 @@ export function bedChecks(doc, bed) {
     }
   }
   soup.sort((x, y) => y.w - x.w);
+  // kleuren die botsen: tegelijk in bloei, koel roze of magenta naast zalm, scharlaken of oranje
+  const blooming = ids.map((id) => roles[id]).filter((r) => (r.bloom || []).length && r.form !== 'blad' && r.color);
+  const clashes = [];
+  for (let i = 0; i < blooming.length; i++) {
+    for (let j = i + 1; j < blooming.length; j++) {
+      const a = blooming[i], b = blooming[j];
+      const both = a.bloom.filter((m) => b.bloom.includes(m));
+      if (!both.length || !clash(a.color, b.color)) continue;
+      clashes.push(`${nameOf(a)} (${toneName(a.color)}) en ${nameOf(b)} (${toneName(b.color)})`);
+    }
+  }
+  out.push({ key: 'kleur', label: 'Kleuren', ok: !clashes.length, text: clashes.length ? `botsen als ze tegelijk bloeien: ${clashes.slice(0, 2).join('; ')}. Zet er wit, zilver of een buurkleur tussen, of kies één van beide.` : 'geen kleuren die botsen' });
   out.push({ key: 'soep', label: 'Groene soep', ok: !soup.length, text: soup.length ? soup.slice(0, 2).map((x) => `${x.a} en ${x.b} lijken op elkaar (zelfde ${x.same.slice(0, 2).join(', ')})`).join('; ') + '. Zet er een plant met ander blad of een andere vorm tussen.' : 'genoeg verschil in vorm en blad' });
   // functies
   for (const fn of aims.functions || []) {

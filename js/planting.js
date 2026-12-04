@@ -9,6 +9,7 @@
 import { pointInPolygon, polygonArea, bbox, dist } from './geom.js';
 import { PLANTS, roleFromPlant, defaultRole } from './plantdb.js';
 import { gardenPlants } from './moestuin.js';
+import { isNeutral, hexToLch, deltaE, hueDiff } from './colour.js';
 
 export const MONTHS = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 export const MONTH_NAMES = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
@@ -152,14 +153,11 @@ export function bedScheme(bed, doc) {
 /** Past een kleur binnen het schema? (wit, crème en grijs passen altijd) */
 export function inScheme(color, scheme) {
   if (!color || !scheme || scheme.type === 'vrij' || !scheme.type) return true;
-  const [h, s, l] = hexToHsl(color);
-  if (s < 0.18 || l > 0.9) return true;
-  return schemePalette(scheme).some((p) => {
-    const [ph, ps, pl] = hexToHsl(p);
-    if (ps < 0.18 || pl > 0.9) return false;
-    const d = Math.abs(((h - ph + 540) % 360) - 180);
-    return d < 22;
-  });
+  if (isNeutral(color)) return true;
+  // vergelijken zoals het oog ziet (CIELAB): dicht bij een kleur uit het palet, of dezelfde tint lichter of donkerder
+  const [L, C] = hexToLch(color);
+  if (scheme.type === 'pastel' && (L < 62 || C > 60)) return false;
+  return schemePalette(scheme).some((p) => !isNeutral(p) && (deltaE(color, p) < 12 || (hueDiff(color, p) < 16 && hexToLch(p)[1] > 15)));
 }
 
 // ------------------------------------------------------------------ beplantingspiramide

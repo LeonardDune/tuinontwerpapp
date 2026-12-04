@@ -5,10 +5,11 @@
 // Een wensvakje is een groep (group: true, bedId) met wish: { layer, height, color, seasons } en een lege
 // mix zolang er nog geen plant gekozen is.
 
-import { PYRAMID, HEIGHTS, HEIGHT_ORDER, plantLayer, roleLayer, layerIndex, inScheme, hexToHsl } from './planting.js';
+import { PYRAMID, HEIGHTS, HEIGHT_ORDER, plantLayer, roleLayer, layerIndex, inScheme } from './planting.js';
 import { PLANTS, heightClass, colorFamily } from './plantdb.js';
 import { meetsAll, plantTraits, TRAITS, FUNCTIONS } from './traits.js';
 import { lightFits, siteProblems } from './site.js';
+import { isNeutral, hexToLch, deltaE, hueDiff } from './colour.js';
 
 export const WISH_COLORS = {
   wit: { name: 'Wit', hex: '#f1eee4' },
@@ -77,11 +78,9 @@ export function wishColorName(c) {
 /** Lijkt een bloeikleur op de gewenste precieze kleur? (zelfde tint, of allebei wit/crème) */
 export function colorMatches(color, want) {
   if (!color || !want) return false;
-  const [h, s, l] = hexToHsl(color), [wh, ws, wl] = hexToHsl(want);
-  const pale = (sat, lig) => sat < 0.18 || lig > 0.88;
-  if (pale(ws, wl) || pale(s, l)) return pale(ws, wl) && pale(s, l);
-  const d = Math.abs(((h - wh + 540) % 360) - 180);
-  return d < 24 && Math.abs(l - wl) < 0.35;
+  // zoals het oog ziet (CIELAB): wit bij wit, anders een kleine kleurafstand of dezelfde tint iets lichter/donkerder
+  if (isNeutral(want) || isNeutral(color)) return isNeutral(want) && isNeutral(color);
+  return deltaE(color, want) < 20 || (hueDiff(color, want) < 15 && Math.abs(hexToLch(color)[0] - hexToLch(want)[0]) < 25);
 }
 
 /** In welke seizoenen heeft een plant (of bouwsteen) iets te bieden? */
