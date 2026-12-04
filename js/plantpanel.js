@@ -12,7 +12,7 @@ import {
 } from './wish.js';
 import { PLANT_TYPES, searchPlants, plantById, fitsBedType, roleFromPlant, colorFamily, heightClass } from './plantdb.js';
 import { rankBorders, BORDER_ROLES } from './borders.js';
-import { ELEMENT_KINDS, elementKind, elementCounts, climbLookFor } from './elplants.js';
+import { ELEMENT_KINDS, elementKind, elementCounts, climbLookFor, fruitLook } from './elplants.js';
 import { cropText } from './groenten.js';
 import { isVegBed, gardenOf, stripsOf, stripLayout, gardenChecks, rotationAdvice, newSeason, calendar, TEELT, monthsText } from './moestuin.js';
 import { AGM } from './agm.js';
@@ -419,6 +419,11 @@ export class PlantPanel {
           it.growKind = it.vines[0].look;
           if (!it.grow || it.grow === 'geen') it.grow = 'vol';
         } else if (kind === 'klim') delete it.vines;
+        // leifruit en leibomen: per ras de bloesem en de vruchten (it.fruits), in stroken over de lengte
+        if ((kind === 'leifruit' || kind === 'leiboom') && it.plants?.length) {
+          const R = rolesMap(doc);
+          it.fruits = it.plants.map((x) => fruitLook(plantById(R[x.role]?.plant)) || { flower: R[x.role]?.color || null, bloom: R[x.role]?.bloom || [], fruit: null, fruitMonths: [] });
+        } else if (kind === 'leifruit' || kind === 'leiboom') delete it.fruits;
       }, 'el-plants');
       draw();
     };

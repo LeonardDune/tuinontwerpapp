@@ -621,9 +621,9 @@ const MODELS = {
   berceau: (K, w, d, ctx, item) => tunnel(K, w, d, ctx, item, C.black, 0.012),
   berceau_hout: (K, w, d, ctx, item) => tunnel(K, w, d, ctx, item, C.wood, 0.03),
   berceau_groen: (K, w, d, ctx, item) => tunnel(K, w, d, ctx, { ...item, grow: 'vol', growKind: 'haagbeuk' }, C.black, 0.012),
-  leifruitmuur: (K, w, d, ctx) => espalier(K, w, d, ctx, false),
-  leifruitrek: (K, w, d, ctx) => espalier(K, w, d, ctx, true),
-  fruitsnoer: (K, w, d, ctx) => {
+  leifruitmuur: (K, w, d, ctx, item) => espalier(K, w, d, ctx, false, item),
+  leifruitrek: (K, w, d, ctx, item) => espalier(K, w, d, ctx, true, item),
+  fruitsnoer: (K, w, d, ctx, item) => {
     for (const sx of [-1, 1]) K.box(0.06, 0.6, 0.06, sx * w / 2, 0, 0, C.wood, { kind: 'wood' });
     K.rod([-w / 2, 0.5, 0], [w / 2, 0.5, 0], 0.003, C.metal);
     const n = Math.max(1, Math.round(w / 1.5));
@@ -634,7 +634,7 @@ const MODELS = {
     }
     const sup = [];
     for (let i = 0; i < n; i++) { const x0 = -w / 2 + (w / n) * (i + 0.3); sup.push([[x0, 0.48, 0], [x0 + w / n * 0.65, 0.52, 0]]); }
-    K.object(ctx.vine(sup, FRUIT_ROLE, 91, { full: true, face: [0, 0, 1], faceBoth: true }), 0, 0, 0);
+    for (const [i, x] of splitByX(sup, fruitRoles(item), w).entries()) K.object(ctx.vine(x.sup, x.role, 91 + i, { full: true, face: [0, 0, 1], faceBoth: true }), 0, 0, 0);
   },
   leiboom: (K, w, d, ctx) => {
     K.rod([0, 0, 0], [0, 2.2, 0], 0.07, '#6a5847', 'wood');
@@ -807,8 +807,25 @@ function tunnel(K, w, d, ctx, item, col, t) {
   for (const [i, x] of splitVines(sup, crs).entries()) K.object(ctx.vine(x.sup, x.cr.role, 131 + i, { full }), 0, 0, 0);
 }
 
+/** Fruitrollen per ras (it.fruits), met bloesem en vruchten in hun eigen kleur. */
+export function fruitRoles(item) {
+  if (!item?.fruits?.length) return [FRUIT_ROLE];
+  return item.fruits.map((f) => ({ ...FRUIT_ROLE, ...(f.flower ? { color: f.flower } : {}), ...(f.bloom?.length ? { bloom: f.bloom } : {}), fruit: f.fruit || null, fruitMonths: f.fruit ? (f.fruitMonths?.length ? f.fruitMonths : FRUIT_ROLE.fruitMonths) : [] }));
+}
+
+/** Ranken verdelen over rassen naar hun plek over de lengte (x van -w/2 tot w/2): elk ras een eigen strook. */
+export function splitByX(sup, roles, w) {
+  const n = roles.length;
+  const out = roles.map((role) => ({ role, sup: [] }));
+  for (const s of sup) {
+    const x = s.reduce((a, p) => a + p[0], 0) / s.length;
+    out[Math.max(0, Math.min(n - 1, Math.floor(((x + w / 2) / w) * n)))].sup.push(s);
+  }
+  return out.filter((o) => o.sup.length);
+}
+
 /** Leifruit: stam met horizontale etages langs draden (tegen een muur of aan een rek). */
-function espalier(K, w, d, ctx, rack) {
+function espalier(K, w, d, ctx, rack, item) {
   const tiers = [0.55, 1.05, 1.55, 2.0];
   if (rack) {
     for (const sx of [-1, 1]) K.box(0.08, 2.2, 0.08, sx * (w / 2 - 0.04), 0, 0, C.wood, { kind: 'wood' });
@@ -818,9 +835,10 @@ function espalier(K, w, d, ctx, rack) {
   const sup = [];
   for (const y of tiers) for (const sx of [-1, 1]) {
     K.rod([0, y, 0], [sx * w * 0.45, y + 0.04, 0], 0.025, '#6a5847', 'wood');
-    sup.push([[0, y + 0.03, 0], [sx * w * 0.45, y + 0.06, 0]]);
+    // per arm in stukjes, zodat elk ras zijn eigen stuk van de lengte krijgt
+    for (let k = 0; k < 3; k++) sup.push([[sx * w * 0.45 * (k / 3), y + 0.03, 0], [sx * w * 0.45 * ((k + 1) / 3), y + 0.05, 0]]);
   }
-  K.object(ctx.vine(sup, FRUIT_ROLE, 141, { full: true, face: [0, 0, 1], faceBoth: true }), 0, 0, 0);
+  for (const [i, x] of splitByX(sup, fruitRoles(item), w).entries()) K.object(ctx.vine(x.sup, x.role, 141 + i, { full: true, face: [0, 0, 1], faceBoth: true }), 0, 0, 0);
 }
 
 /** Heeft dit stencil een eigen 3D-model? */

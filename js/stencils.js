@@ -497,13 +497,26 @@ function espalierTrunk(g, x, y, c, lw, h) {
   g.restore();
 }
 
-function espalierFruit(g, w, h, seed) {
+function espalierFruit(g, w, h, seed, it) {
   if (fillOverride.paper) return;
   const r = rng(seed);
+  // per ras een eigen strook over de lengte, in de kleur van zijn vruchten (zonder vruchten: de bloesem)
+  const looks = it?.fruits?.length ? it.fruits : [{ fruit: '#c0392b' }];
   g.save();
-  g.fillStyle = hexA('#c0392b', 0.85);
   const n = Math.round(w * 4);
-  for (let i = 0; i < n; i++) { g.beginPath(); g.arc(-w / 2 + 0.1 + r() * (w - 0.2), (r() - 0.5) * h * 0.6, 0.025, 0, TAU); g.fill(); }
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + 0.1 + r() * (w - 0.2), y = (r() - 0.5) * h * 0.6;
+    const L = looks[Math.min(looks.length - 1, Math.floor(((x + w / 2) / w) * looks.length))];
+    const col = L.fruit || L.flower;
+    if (!col) continue;
+    g.fillStyle = hexA(col, 0.85);
+    g.beginPath(); g.arc(x, y, 0.025, 0, TAU); g.fill();
+  }
+  // grens tussen twee rassen: een dun streepje
+  if (looks.length > 1) {
+    g.strokeStyle = hexA('#6b4f33', 0.5); g.lineWidth = 0.008; g.setLineDash([0.03, 0.03]);
+    for (let k = 1; k < looks.length; k++) { const x = -w / 2 + (w * k) / looks.length; g.beginPath(); g.moveTo(x, -h * 0.45); g.lineTo(x, h * 0.45); g.stroke(); }
+  }
   g.restore();
 }
 
@@ -1295,18 +1308,19 @@ export const STENCILS = [
   },
   {
     id: 'leifruitmuur', name: 'Leifruit tegen een muur (waaier / etages)', cat: 'Bomen', round: false, w: 3, h: 0.4, color: '#5a8f3c',
-    draw(g, w, h, c, lw) {
+    draw(g, w, h, c, lw, paper, it) {
       // bovenkant = muur: draden met muurhaken, daarvoor de platte kroon en de stam
       espalierWires(g, w, -h / 2 + h * 0.12, lw, true);
       espalierBand(g, w, h, c, lw, 11, -h * 0.05);
       espalierArms(g, w, h, c, lw, h * 0.22, 'waaier');
-      espalierFruit(g, w, h, 13);
-      espalierTrunk(g, 0, h * 0.25, c, lw, h);
+      espalierFruit(g, w, h, 13, it);
+      const nt = it?.fruits?.length || 1;
+      for (let k = 0; k < nt; k++) espalierTrunk(g, -w / 2 + (w * (k + 0.5)) / nt, h * 0.25, c, lw, h);
     },
   },
   {
     id: 'leifruitrek', name: 'Leifruit vrijstaand aan een rek', cat: 'Bomen', round: false, w: 3, h: 0.45, color: '#5a8f3c',
-    draw(g, w, h, c, lw) {
+    draw(g, w, h, c, lw, paper, it) {
       espalierBand(g, w, h, c, lw, 23, 0);
       espalierArms(g, w, h, c, lw, 0, 'etages');
       espalierWires(g, w, 0, lw, false);
@@ -1315,8 +1329,10 @@ export const STENCILS = [
       g.save(); g.fillStyle = hexA('#6b4f33', 0.95); g.lineWidth = lw * 0.6;
       for (let i = 0; i <= n; i++) { const x = -w / 2 + (w * i) / n; g.beginPath(); g.rect(x - 0.04, -0.04, 0.08, 0.08); g.fill(); g.stroke(); }
       g.restore();
-      espalierFruit(g, w, h, 29);
-      espalierTrunk(g, 0, 0, c, lw, h);
+      espalierFruit(g, w, h, 29, it);
+      // één stam per ras (bij meerdere rassen in een rij)
+      const nt = it?.fruits?.length || 1;
+      for (let k = 0; k < nt; k++) espalierTrunk(g, -w / 2 + (w * (k + 0.5)) / nt, 0, c, lw, h);
     },
   },
   {
@@ -1352,14 +1368,14 @@ export const STENCILS = [
   },
   {
     id: 'fruitsnoer', name: 'Fruitsnoer (laag, langs een pad)', cat: 'Bomen', round: false, w: 4, h: 0.3, color: '#5a8f3c',
-    draw(g, w, h, c, lw) {
+    draw(g, w, h, c, lw, paper, it) {
       espalierWires(g, w, 0, lw, false);
       espalierBand(g, w, h, c, lw, 53, 0);
       g.save(); g.lineWidth = lw * 1.4; g.strokeStyle = hexA('#6b4f33', 0.9);
       g.beginPath(); g.moveTo(-w / 2 + 0.1, 0); g.lineTo(w / 2 - 0.1, 0); g.stroke(); g.restore();
       const n = Math.max(1, Math.round(w / 1.5));
       for (let i = 0; i < n; i++) espalierTrunk(g, -w / 2 + (w * (i + 0.5)) / n, 0, c, lw, h * 0.8);
-      espalierFruit(g, w, h, 59);
+      espalierFruit(g, w, h, 59, it);
     },
   },
 

@@ -95,6 +95,19 @@ export function climbLookFor(p) {
   return by[g] || 'groen';
 }
 
+// vruchtkleur per geslacht (of soort) als de catalogus er geen geeft
+const FRUIT_COLORS = { 'Malus': '#c8402c', 'Pyrus': '#c9b03a', 'Prunus avium': '#8b0d22', 'Prunus cerasus': '#a3122a', 'Prunus domestica': '#5b2a6e', 'Prunus armeniaca': '#f0a040', 'Prunus persica': '#f0a040', 'Vitis': '#6a3d7a', 'Ficus': '#6b3a5a', 'Ribes': '#c0392b', 'Cydonia': '#d9b44a', 'Mespilus': '#8a6a45', 'Morus': '#3a2a3a', 'Actinidia': '#8a7a3a' };
+
+/** Bloesem en vruchten van een fruitras (voor tekening en 3D), of null zonder plant. */
+export function fruitLook(p) {
+  if (!p) return null;
+  const lat = p.lat || '';
+  const g = lat.split(' ')[0], sp = lat.split(' ').slice(0, 2).join(' ');
+  const blooms = (p.bloom || []).length && p.form !== 'blad';
+  const fruit = p.facts?.fc || FRUIT_COLORS[sp] || FRUIT_COLORS[g] || null;
+  return { flower: blooms ? p.color : null, bloom: blooms ? p.bloom : [], fruit, fruitMonths: p.facts?.fm || (fruit ? [8, 9, 10] : []) };
+}
+
 /** Alle bouwstenen in een element (voor tellingen en "al gekozen"). */
 export function elementRoleIds(item) {
   return elementPlants(item).map((x) => x.role);

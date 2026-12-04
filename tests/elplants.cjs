@@ -87,6 +87,15 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await pick('perenboom');
   const fr = await page.evaluate(() => window.app.store.findItem('F').item.plants?.length);
   assert(fr === 2, 'leifruit met twee rassen');
+  const fruits = await page.evaluate(async () => {
+    const M = await import('./js/models3d.js');
+    const it = window.app.store.findItem('F').item;
+    const roles = M.fruitRoles(it);
+    const parts = M.splitByX([[[-1.5, 0, 0], [-1.2, 0, 0]], [[1.2, 0, 0], [1.5, 0, 0]], [[-0.4, 0, 0], [-0.2, 0, 0]]], roles, it.w).map((x) => x.sup.length);
+    return { fruits: it.fruits, roles: roles.map((r) => r.fruit), parts };
+  });
+  assert(fruits.fruits?.length === 2 && fruits.roles[0] !== fruits.roles[1] && fruits.roles[0] === '#c8402c' && fruits.roles[1] === '#c9b03a', `leifruit: elk ras zijn eigen vruchtkleur (appel ${fruits.roles[0]}, peer ${fruits.roles[1]})`);
+  assert(fruits.parts.join() === '2,1', 'in 3D krijgt elk ras een eigen deel van de lengte');
   await dlg.locator('footer button').click();
   await sel('T');
   await page.locator('#selection-bar [data-act="elplants"]').click();
