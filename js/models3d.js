@@ -429,8 +429,8 @@ const MODELS = {
       K.object(ctx.plant({ shape: ['kussen', 'gras', 'kussen'][i], form: 'schijf', h: 0.3 + r, d: r * 2.3, ...ctx.season({ foliage: 'groen', bloom: i === 1 ? [] : [6, 7, 8], color: ['#e9a23b', '#ffffff', '#b46fc9'][i], winter: 'groen' }) }, 21 + i), x, y, z);
     });
   },
-  kruidenspiraal: (K, w, d, ctx) => spiral(K, w, d, ctx, true),
-  kruidenspiraal_klein: (K, w, d, ctx) => spiral(K, w, d, ctx, false),
+  kruidenspiraal: (K, w, d, ctx, item) => spiral(K, w, d, ctx, true, item),
+  kruidenspiraal_klein: (K, w, d, ctx, item) => spiral(K, w, d, ctx, false, item),
   moestuinbak: (K, w, d, ctx) => {
     const h = 0.45, t = 0.04;
     for (const sz of [-1, 1]) K.box(w, h, t, 0, 0, sz * (d / 2 - t / 2), C.wood, { kind: 'wood' });
@@ -734,7 +734,7 @@ function shed(K, w, d, item, roof) {
 }
 
 /** Kruidenspiraal: stapelmuurtje dat in een spiraal oploopt naar het midden, aarde, kruiden en (groot) een vijvertje. */
-function spiral(K, w, d, ctx, pond) {
+function spiral(K, w, d, ctx, pond, item) {
   const R = Math.min(w, d) / 2 * (pond ? 0.82 : 0.95);
   const ox = pond ? -(w / 2 - R) * 0.9 : 0, oz = pond ? -(d / 2 - R) * 0.9 : 0;
   const top = pond ? 0.95 : 0.75;
@@ -768,6 +768,9 @@ function spiral(K, w, d, ctx, pond) {
     { shape: 'gras', form: 'knop', foliage: 'groen', bloom: [5, 6], color: '#c27bb8', winter: 'weg' }, // bieslook
     { shape: 'kussen', form: 'blad', foliage: 'groen', bloom: [], color: '#6f9a4a', winter: 'weg' }, // peterselie/basilicum
   ];
+  // gekozen kruiden (item.herbs) in hun eigen kleuren
+  const SHAPE = { aar: 'rechtop', knop: 'gras', scherm: 'mat', schijf: 'kussen', pluim: 'rechtop', blad: 'kussen' };
+  if (item?.herbs?.length) herbs.splice(0, herbs.length, ...item.herbs.map((x) => ({ shape: SHAPE[x.form] || 'kussen', form: x.form === 'blad' ? 'blad' : x.form, foliage: x.foliage, bloom: x.bloom || [], color: x.flower || x.leaf, winter: x.winter })));
   const n = pond ? 14 : 10;
   for (let i = 0; i < n; i++) {
     const tt = 0.1 + (i / n) * 0.85;

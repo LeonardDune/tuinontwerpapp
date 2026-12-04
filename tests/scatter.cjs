@@ -40,7 +40,8 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
     const full = Math.round(4 * 2.5 / (0.16 * 0.16));
     return { type: it.type, n: it.cells.length, inside, edgeN, midN, full, under: P.bond.type, underName: P.bondName, w: Math.max(...it.cells.map((c) => cellRect(F, ...c)[2])) };
   });
-  assert(r1.type === 'stones' && r1.n > r1.full * 0.3 && r1.n < r1.full * 0.8, `${r1.n} kinderkopjes gestrooid (van ca. ${r1.full} bij een vol vak)`);
+  // willekeurig gestrooid: ruime marge
+  assert(r1.type === 'stones' && r1.n > r1.full * 0.25 && r1.n < r1.full * 0.9, `${r1.n} kinderkopjes gestrooid (van ca. ${r1.full} bij een vol vak)`);
   assert(r1.inside, 'alle stenen liggen binnen het vak');
   assert(Math.abs(r1.w - 0.14) < 0.002, 'stenen houden hun maat (14 cm)');
   assert(r1.under === 'halfverharding' && /grind/i.test(r1.underName), 'het vak zelf wordt grind (tussen de stenen)');

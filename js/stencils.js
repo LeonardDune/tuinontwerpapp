@@ -676,7 +676,7 @@ function speciesTree(g, w, h, c, lw, o) {
  * Kruidenspiraal van boven: een droog gestapeld muurtje van natuursteen in een spiraal die naar het midden
  * oploopt, aarde met kruidenpollen ertussen en (optioneel) een vijvertje aan de voet.
  */
-function herbSpiral(g, w, h, c, lw, { pond = true, seed = 5 } = {}) {
+function herbSpiral(g, w, h, c, lw, { pond = true, seed = 5, chosen = null } = {}) {
   const R = Math.min(w, h) / 2, sx = w / 2 / R, sy = h / 2 / R;
   const r = rng(seed);
   g.save();
@@ -688,7 +688,7 @@ function herbSpiral(g, w, h, c, lw, { pond = true, seed = 5 } = {}) {
   g.beginPath(); g.arc(0, 0, R * 0.98, 0, TAU); g.fill();
   if (!fillOverride.paper) {
     // kruidenpollen: verspreid over de plantstrook, nat (buiten, onder) tot droog (binnen, boven)
-    const herbs = [['#6f9a45', null], ['#8aa86a', '#9b7fd1'], ['#a3b08a', '#b48fd6'], ['#5d8a3c', '#ffffff'], ['#7fa64b', '#e8c35a'], ['#94a86a', '#c87fb0'], ['#4f7f36', null]];
+    const herbs = chosen?.length ? chosen.map((x) => [x.leaf, x.flower]) : [['#6f9a45', null], ['#8aa86a', '#9b7fd1'], ['#a3b08a', '#b48fd6'], ['#5d8a3c', '#ffffff'], ['#7fa64b', '#e8c35a'], ['#94a86a', '#c87fb0'], ['#4f7f36', null]];
     // de plantstrook ligt tussen een winding van het muurtje en de volgende (een halve windingafstand verder naar buiten)
     const gap = (R * 0.86) / turns;
     for (let i = 0; i < 110; i++) {
@@ -1666,11 +1666,11 @@ export const STENCILS = [
   // --- Potten & bakken (maat = buitenmaat van pot plus plant; c = kleur van de pot) ---
   {
     id: 'kruidenspiraal', name: 'Kruidenspiraal met vijvertje', cat: 'Potten & bakken', round: true, w: 2.5, h: 2.5, color: '#d2c9b6',
-    draw(g, w, h, c, lw) { herbSpiral(g, w, h, c, lw, { pond: true, seed: 5 }); },
+    draw(g, w, h, c, lw, paper, it) { herbSpiral(g, w, h, c, lw, { pond: true, seed: 5, chosen: it?.herbs }); },
   },
   {
     id: 'kruidenspiraal_klein', name: 'Kruidenspiraal, klein (zonder vijvertje)', cat: 'Potten & bakken', round: true, w: 1.6, h: 1.6, color: '#d8cdb5',
-    draw(g, w, h, c, lw) { herbSpiral(g, w, h, c, lw, { pond: false, seed: 9 }); },
+    draw(g, w, h, c, lw, paper, it) { herbSpiral(g, w, h, c, lw, { pond: false, seed: 9, chosen: it?.herbs }); },
   },
   {
     id: 'potrond', name: 'Ronde pot met plant', cat: 'Potten & bakken', round: true, w: 0.5, h: 0.5, color: '#b5653a',

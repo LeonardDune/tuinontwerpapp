@@ -8,6 +8,7 @@ import { plantById } from './plantdb.js';
 
 /** Soorten elementen en welke planten erbij passen (voor de keuzelijst). */
 export const ELEMENT_KINDS = {
+  kruid: { name: 'Kruidenspiraal', what: 'kruiden', types: ['kruid', 'vaste', 'groente', 'bodem', 'bol'], multi: true, hint: 'Bovenin (droog, warm): tijm, rozemarijn, salie, lavendel. Halverwege: oregano, bonenkruid, dragon. Onderin (vochtig): peterselie, bieslook, munt; bij het vijvertje waterkers.' },
   pot: { name: 'Pot of bak', what: 'plant in de pot', types: ['vaste', 'gras', 'varen', 'bol', 'bodem', 'kruid', 'heester', 'boom', 'klimmer'], multi: true, hint: 'Eén plant, of een combinatie in een grote bak (bijvoorbeeld een heestertje met hangers eromheen).' },
   klim: { name: 'Klimelement', what: 'klimplanten', types: ['klimmer'], multi: true, hint: 'Bijvoorbeeld een klimroos met een clematis erdoor, of aan elke staander een andere soort.' },
   haag: { name: 'Haag', what: 'haagplanten', types: ['haag', 'heester'], multi: true, hint: 'Eén soort voor een strakke haag, of meerdere voor een gemengde haag; ze worden om en om geplant.' },
@@ -27,7 +28,8 @@ export function elementKind(symbol) {
   if (LEIFRUIT.has(symbol)) return 'leifruit';
   if (LEIBOOM.has(symbol)) return 'leiboom';
   if (s.climb || s.climbPlant || symbol === 'hek_trellis') return 'klim';
-  if (s.cat === 'Potten & bakken' && !symbol.startsWith('kruidenspiraal')) return 'pot';
+  if (symbol.startsWith('kruidenspiraal')) return 'kruid';
+  if (s.cat === 'Potten & bakken') return 'pot';
   if (s.cat === 'Hagen') return 'haag';
   if (s.cat === 'Bomen') return 'boom';
   if (s.cat === 'Heesters & planten' && /heester|bloeiend/.test(symbol)) return 'heester';
@@ -58,6 +60,7 @@ export function autoTotal(item, kind, roles = {}) {
   }
   if (kind === 'leifruit') return Math.max(1, Math.round(L / (item.symbol === 'fruitsnoer' ? 1.5 : 2.2)));
   if (kind === 'leiboom') return 1;
+  if (kind === 'kruid') return Math.max(list.length, Math.round(Math.PI * (L / 2) ** 2 * 3)); // ±3 kruiden per m²
   if (kind === 'klim') {
     // één klimplant per staander: staanders om de 3 m, bij een gang of berceau aan twee kanten
     if (item.symbol === 'rozenboog') return Math.max(2, list.length);

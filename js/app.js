@@ -2339,6 +2339,8 @@ class App {
         const nm = (c) => escapeHtml(rm[c.role].label || rm[c.role].code);
         html += `<button type="button" class="tgl${cs.length ? ' on' : ''}" data-act="elplants" title="Kies welke planten hier staan (${escapeHtml(ELEMENT_KINDS[elKind].what)}); meerdere soorten kan">${cs.length ? `Planten: ${cs.slice(0, 2).map(nm).join(', ')}${cs.length > 2 ? ` +${cs.length - 2}` : ''}` : `${ELEMENT_KINDS[elKind].what.charAt(0).toUpperCase() + ELEMENT_KINDS[elKind].what.slice(1)} kiezen…`}</button>`;
       } else if (it.type === 'stencil' && (it.role || isPlantStencil(it.symbol))) html += roleSelect(it.role, true);
+      // een wensvakje of groepje ligt in een plantvak: met één tik naar het hele vak
+      if (isGroup(it) && items.length === 1 && this.store.findItem(it.bedId)) html += `<button type="button" class="tgl" data-act="selectBed" title="Het hele plantvak selecteren waar dit ${it.wish ? 'wensvakje' : 'groepje'} in ligt (of tik nog een keer op dezelfde plek)">Hele plantvak selecteren</button>`;
       if (isGroup(it) && it.wish) {
         html += `<span class="pinfo" title="Wensvakje: wat je hier wilt">Wens: ${escapeHtml(wishText(it.wish))}</span>`;
         html += `<button type="button" class="tgl" data-plan="wishpick" title="Kies een plant die bij deze wens past (paneel Beplanting)">${(it.planting?.mix || []).length ? 'Andere plant kiezen' : 'Kies plant'}</button>`;
@@ -2622,6 +2624,13 @@ class App {
     bar.querySelector('[data-act="reshape"]')?.addEventListener('click', () => this.applyProperty('reshape'));
     bar.querySelector('[data-act="clipPlants"]')?.addEventListener('click', () => this.applyProperty('clipPlants'));
     bar.querySelector('[data-act="electra"]')?.addEventListener('click', () => this.openElectra());
+    bar.querySelector('[data-act="selectBed"]')?.addEventListener('click', () => {
+      const g = this.store.findItem([...this.selection][0])?.item;
+      const bed = g && this.store.findItem(g.bedId);
+      if (!bed) return;
+      if (bed.layer.id !== this.store.doc.activeLayer) this.setActiveLayer(bed.layer.id);
+      this.setSelection(new Set([bed.item.id]));
+    });
     bar.querySelector('[data-act="profileEdit"]')?.addEventListener('click', () => this.openProfile([...this.selection][0]));
     bar.querySelector('[data-act="elplants"]')?.addEventListener('click', () => this.plantPanel.openElementPlants([...this.selection][0]));
     bar.querySelector('[data-act="openbed"]')?.addEventListener('click', () => {

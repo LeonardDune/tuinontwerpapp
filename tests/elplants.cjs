@@ -21,6 +21,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
       { type: 'stencil', id: 'H', symbol: 'haag', x: 3, y: 6, w: 6, h: 0.6, rot: 0, color: '#4a6b3a' },
       { type: 'stencil', id: 'F', symbol: 'leifruitrek', x: 3, y: 8, w: 6.6, h: 0.5, rot: 0, color: '#7a6a58' },
       { type: 'stencil', id: 'T', symbol: 'potrond', x: 9, y: 2, w: 0.5, h: 0.5, rot: 0, color: '#b5653a' },
+      { type: 'stencil', id: 'K', symbol: 'kruidenspiraal', x: 12, y: 6, w: 2.5, h: 2.5, rot: 0, color: '#d2c9b6' },
     );
     a.openDoc(d, true); a.setTool('lasso');
   });
@@ -102,6 +103,18 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await dlg.locator('[data-act="eladd"]').click();
   await pick('lavendel');
   assert(await page.evaluate(() => window.app.store.findItem('T').item.plants.length === 1), 'pot met lavendel');
+  await dlg.locator('footer button').click();
+
+  console.log('Kruidenspiraal');
+  await sel('K');
+  assert(/Kruiden kiezen/.test(await page.locator('#selection-bar [data-act="elplants"]').innerText()), 'kruidenspiraal: knop "Kruiden kiezen…"');
+  await page.locator('#selection-bar [data-act="elplants"]').click();
+  await dlg.locator('[data-act="eladd"]').click();
+  await pick('echte tijm');
+  await dlg.locator('[data-act="eladd"]').click();
+  await pick('bieslook');
+  const ks = await page.evaluate(async () => { const E = await import('./js/elplants.js'); const a = window.app; const it = a.store.findItem('K').item; const R = Object.fromEntries(a.store.doc.planting.roles.map((r) => [r.id, r])); return { n: it.plants.length, herbs: it.herbs?.length, flowers: it.herbs?.map((h) => h.flower), total: E.elementCounts(it, R).reduce((x, c) => x + c.n, 0) }; });
+  assert(ks.n === 2 && ks.herbs === 2 && ks.flowers.every(Boolean) && ks.total >= 12, `tijm en bieslook in de kruidenspiraal (${ks.total} planten, in hun eigen bloemkleur)`);
   await dlg.locator('footer button').click();
 
   console.log('Plantenlijst');

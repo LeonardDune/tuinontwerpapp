@@ -74,6 +74,23 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await dlg.locator('.useborder').first().click();
   const mix = await page.evaluate(() => { const a = window.app; const bed = a.store.findItem('B').item; const roles = a.store.doc.planting.roles; return bed.planting.mix.map((m) => roles.find((r) => r.id === m.role)?.label); });
   assert(!(await dlg.isVisible()) && mix.length >= 7, `schema toegepast op het vak: ${mix.join(', ')}`);
+  // wensvakjes: het schema vult ook de lege wensvakjes met een passende plant
+  const wf = await page.evaluate(async () => {
+    const a = window.app; const { newDoc } = await import('./js/model.js'); const B = await import('./js/borders.js');
+    const d = newDoc('Wens');
+    d.layers[0].items.push({ type: 'shape', id: 'B', name: 'Border', kind: 'polygon', rect: true, bed: true, btype: 'middel', light: 'zon', moisture: 'normaal', planting: { mix: [] }, points: [[0, 0], [4, 0], [4, 2], [0, 2]], color: '#3f7a2e', width: 0.03 },
+      { type: 'shape', id: 'W1', kind: 'polygon', group: true, bedId: 'B', wish: { layer: 'vaste', height: 'middel', seasons: [] }, planting: { mix: [] }, points: [[0.2, 0.2], [1.2, 0.2], [1.2, 1.2], [0.2, 1.2]], color: '#7a5', width: 0.02 },
+      { type: 'shape', id: 'W2', kind: 'polygon', group: true, bedId: 'B', wish: { layer: 'vaste', height: 'laag', seasons: [] }, planting: { mix: [] }, points: [[2.2, 0.2], [3.2, 0.2], [3.2, 1.2], [2.2, 1.2]], color: '#7a5', width: 0.02 });
+    a.openDoc(d, true);
+    const bed = a.store.findItem('B').item;
+    const x = B.rankBorders({ ...a.plantPanel.bedCtx(bed), area: 8 })[0];
+    a.plantPanel.applyCombo(bed, { name: x.border.name, items: x.items }, x.swaps);
+    const R = Object.fromEntries(a.store.doc.planting.roles.map((r) => [r.id, r]));
+    const g = (id) => a.store.findItem(id).item.planting.mix.map((m) => R[m.role]?.plant);
+    const ids = new Set(x.items.map(([id]) => id));
+    return { w1: g('W1'), w2: g('W2'), basis: a.store.findItem('B').item.planting.mix.length, fromScheme: [...g('W1'), ...g('W2')].every((id) => ids.has(id)) };
+  });
+  assert(wf.w1.length === 1 && wf.w2.length === 1 && wf.w1[0] !== wf.w2[0] && wf.fromScheme && wf.basis >= 4, `schema vult ook de wensvakjes, elk met een andere passende plant uit het schema (${wf.w1[0]}, ${wf.w2[0]})`);
   assert(!errors.length, 'geen JavaScript-fouten' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await b.close();
   console.log('Alle voorbeeldschema-tests geslaagd.');

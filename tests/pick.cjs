@@ -35,6 +35,22 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(await sel() === 'D', 'en weer terug naar de maatlijn');
   await tap(2.02, 1.5);
   assert(await sel() === 'P', 'tik op de rand van het pad zelf: het pad');
+  // wensvakjes die het hele plantvak bedekken: het vak blijft te pakken
+  await page.evaluate(async () => {
+    const a = window.app; const { newDoc } = await import('./js/model.js'); const d = newDoc('Wens');
+    d.layers[0].items.push({ type: 'shape', id: 'B', kind: 'polygon', rect: true, bed: true, btype: 'middel', planting: { mix: [] }, points: [[0, 0], [4, 0], [4, 2], [0, 2]], color: '#3f7a2e', width: 0.03 },
+      { type: 'shape', id: 'W1', kind: 'polygon', group: true, bedId: 'B', wish: { layer: 'vaste', height: 'middel', seasons: [] }, planting: { mix: [] }, points: [[0, 0], [2, 0], [2, 2], [0, 2]], color: '#7a5', width: 0.02 },
+      { type: 'shape', id: 'W2', kind: 'polygon', group: true, bedId: 'B', wish: { layer: 'vaste', height: 'laag', seasons: [] }, planting: { mix: [] }, points: [[2, 0], [4, 0], [4, 2], [2, 2]], color: '#7a5', width: 0.02 });
+    a.openDoc(d, true); a.cam.zoom = 120; a.cam.rot = 0; a.cam.x = 300; a.cam.y = 200; a.cameraChanged(); a.setTool('lasso');
+  });
+  await tap(1, 1);
+  assert(await sel() === 'W1', 'tik in een wensvakje: het wensvakje');
+  await page.click('#selection-bar [data-act="selectBed"]');
+  assert(await sel() === 'B', 'knop "Hele plantvak selecteren" in de balk');
+  await tap(3, 1); await tap(3, 1);
+  assert(await sel() === 'B', 'of nog een keer op dezelfde plek tikken');
+  await tap(4, 1);
+  assert(await sel() === 'B', 'tik op de rand van het vak (waar een wensvakje tegenaan ligt): het plantvak');
   assert(!errors.length, 'geen JavaScript-fouten' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await b.close();
   console.log('Alle selectietests geslaagd.');

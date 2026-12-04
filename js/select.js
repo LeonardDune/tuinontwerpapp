@@ -345,7 +345,9 @@ export class SelectTool extends Tool {
         else if (k === 'inside') inners.push({ layer, item: it, z, a: itemArea(it) });
       }
     }
-    edges.sort((x, y) => (x.note && x.d <= tol * 0.8 ? -1 : 0) - (y.note && y.d <= tol * 0.8 ? -1 : 0) || x.d - y.d || y.z - x.z);
+    // bij (bijna) gelijke afstand wint een plantvak van een groepje of wensvakje dat er tegenaan ligt
+    const sub = (e) => (e.item.group && e.item.bedId ? 1 : 0);
+    edges.sort((x, y) => (x.note && x.d <= tol * 0.8 ? -1 : 0) - (y.note && y.d <= tol * 0.8 ? -1 : 0) || (Math.abs(x.d - y.d) > tol * 0.15 ? x.d - y.d : sub(x) - sub(y)) || y.z - x.z);
     inners.sort((x, y) => x.a - y.a || y.z - x.z);
     const out = [];
     const e0 = edges[0], i0 = inners[0];

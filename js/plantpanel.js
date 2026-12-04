@@ -424,6 +424,15 @@ export class PlantPanel {
           const R = rolesMap(doc);
           it.fruits = it.plants.map((x) => fruitLook(plantById(R[x.role]?.plant)) || { flower: R[x.role]?.color || null, bloom: R[x.role]?.bloom || [], fruit: null, fruitMonths: [] });
         } else if (kind === 'leifruit' || kind === 'leiboom') delete it.fruits;
+        // kruidenspiraal: de gekozen kruiden in hun eigen blad- en bloemkleur (tekening en 3D)
+        if (kind === 'kruid' && it.plants?.length) {
+          const R = rolesMap(doc);
+          it.herbs = it.plants.map((x) => {
+            const r = R[x.role], p = plantById(r?.plant) || r || {};
+            const blooms = (p.bloom || []).length && p.form !== 'blad';
+            return { leaf: FOLIAGE[p.foliage || 'groen']?.color || '#6f9a45', foliage: p.foliage || 'groen', flower: blooms ? p.color : null, bloom: blooms ? p.bloom : [], form: p.form || 'blad', winter: p.winter || (p.evergreen ? 'groen' : 'weg') };
+          });
+        } else if (kind === 'kruid') delete it.herbs;
       }, 'el-plants');
       draw();
     };
@@ -1262,6 +1271,7 @@ export class PlantPanel {
   applyCombo(bed, combo, swaps = []) {
     if ((bed.planting?.mix || []).length && !confirm(`"${combo.name}" vervangt wat er nu in dit vak staat. Doorgaan?`)) return;
     this.ensure();
+    let wishFilled = 0, wishLeft = 0;
     this.app.store.mutate((doc) => {
       const mix = [];
       for (const [id, roleName, w] of combo.items) {
@@ -1273,8 +1283,29 @@ export class PlantPanel {
       }
       bed.planting = { ...(bed.planting || {}), mix };
       if (!bed.btype && combo.btype) bed.btype = combo.btype;
+      // lege wensvakjes: de best passende plant uit het schema (laag, hoogte, kleur, seizoen), grote eerst;
+      // liefst elk vakje een andere plant
+      const ctx = this.wishCtx(bed);
+      const wishes = doc.layers.flatMap((l) => l.items).filter((g) => isGroup(g) && g.bedId === bed.id && g.wish && !(g.planting?.mix || []).length);
+      const plants = combo.items.map(([id]) => plantById(id)).filter(Boolean);
+      const usedHere = new Map();
+      for (const g of wishOrder(wishes)) {
+        let best = null;
+        for (const pl of plants) {
+          const r = wishScore(pl, g.wish, ctx);
+          if (!r.ok) continue;
+          const sc = r.score - (usedHere.get(pl.id) || 0) * 2.5;
+          if (!best || sc > best.sc) best = { pl, sc };
+        }
+        if (!best) { wishLeft++; continue; }
+        const { role, created } = roleForPlant(doc.planting.roles, best.pl);
+        if (created) doc.planting.roles.push(role);
+        g.planting = { mix: [{ role: role.id, w: 100 }] };
+        usedHere.set(best.pl.id, (usedHere.get(best.pl.id) || 0) + 1);
+        wishFilled++;
+      }
     }, 'combo');
-    this.app.toast(`Vak gevuld met "${combo.name}"${swaps.length ? `, aangepast aan dit vak (${swaps.map(([x, y]) => `${x} → ${y}`).join(', ')})` : ''}.`, 4500);
+    this.app.toast(`Vak gevuld met "${combo.name}"${wishFilled ? `; ${wishFilled} wensvakje${wishFilled > 1 ? 's' : ''} met een passende plant uit het schema` : ''}${wishLeft ? `; ${wishLeft} wensvakje${wishLeft > 1 ? 's' : ''} zonder passende plant (kies die zelf)` : ''}${swaps.length ? `. Aangepast aan dit vak: ${swaps.map(([x, y]) => `${x} → ${y}`).join(', ')}` : ''}.`, 6000);
   }
 
   /**
