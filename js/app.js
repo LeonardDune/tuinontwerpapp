@@ -2315,8 +2315,8 @@ class App {
         html += `<select data-k="cableType" title="Soort kabel of leiding">${Object.entries(CABLES).map(([k, c]) => `<option value="${k}" ${k === it.cable ? 'selected' : ''}>${c.name}</option>`).join('')}</select>`;
         html += `<span class="pinfo" title="Lengte van de kabel (bestel ±10% extra)">${fmt(lineLength(it), 1)} m</span>`;
       }
-      if (it.type === 'stencil' && STENCIL_MAP[it.symbol]?.light && STENCIL_MAP[it.symbol].light.volt) {
-        const L = STENCIL_MAP[it.symbol].light;
+      if (it.type === 'stencil' && (STENCIL_MAP[it.symbol]?.light?.volt || STENCIL_MAP[it.symbol]?.power)) {
+        const L = STENCIL_MAP[it.symbol].light || STENCIL_MAP[it.symbol].power;
         html += field('watt', 'Vermogen', String(it.watt ?? L.watt), 'W');
         html += `<select data-k="volt" title="Spanning"><option value="230" ${(it.volt ?? L.volt) === 230 ? 'selected' : ''}>230 V</option><option value="12" ${(it.volt ?? L.volt) === 12 ? 'selected' : ''}>12/24 V</option></select>`;
       }
@@ -2632,7 +2632,9 @@ class App {
         <h3>Kabels en leidingen</h3>
         ${S.cables.length ? `<table><thead><tr><th>Soort</th><th>Getekend</th><th>Bestellen (+10%)</th><th>Aanleg</th></tr></thead><tbody>${S.cables.map((c) => `<tr><td>${escapeHtml(c.name)}</td><td>${m1(c.m)} m</td><td>${c.order} m</td><td><small>${escapeHtml(c.depth)}</small></td></tr>`).join('')}</tbody></table>` : '<p class="hint">Nog geen kabels getekend (Stencils ▸ Elektra).</p>'}
         <h3>Lampen</h3>
-        ${S.lamps.length ? `<table><thead><tr><th>Lamp</th><th>Aantal</th><th>Spanning</th><th>Vermogen</th></tr></thead><tbody>${S.lamps.map((l) => `<tr><td>${escapeHtml(l.name)}</td><td>${l.n}</td><td>${l.volt ? `${l.volt} V` : 'zonne-energie'}</td><td>${l.n} × ${l.watt} W</td></tr>`).join('')}</tbody></table><p class="hint">Totaal: ${S.w230} W op 230 V${S.w12 ? `, ${S.w12} W op 12/24 V` : ''}.</p>` : '<p class="hint">Nog geen lampen (Stencils ▸ Verlichting).</p>'}
+        ${S.lamps.length ? `<table><thead><tr><th>Lamp</th><th>Aantal</th><th>Spanning</th><th>Vermogen</th></tr></thead><tbody>${S.lamps.map((l) => `<tr><td>${escapeHtml(l.name)}</td><td>${l.n}</td><td>${l.volt ? `${l.volt} V` : 'zonne-energie'}</td><td>${l.n} × ${l.watt} W</td></tr>`).join('')}</tbody></table>` : '<p class="hint">Nog geen lampen (Stencils ▸ Verlichting).</p>'}
+        ${S.devices.length ? `<h3>Apparaten</h3><table><thead><tr><th>Apparaat</th><th>Aantal</th><th>Spanning</th><th>Vermogen</th></tr></thead><tbody>${S.devices.map((l) => `<tr><td>${escapeHtml(l.name)}</td><td>${l.n}</td><td>${l.volt} V</td><td>${l.n} × ${l.watt} W</td></tr>`).join('')}</tbody></table>` : ''}
+        ${S.lamps.length || S.devices.length ? `<p class="hint">Totaal: ${S.w230} W op 230 V${S.w12 ? `, ${S.w12} W op 12/24 V` : ''}.</p>` : ''}
         ${S.points.length ? `<h3>Aansluitpunten</h3><ul class="plain">${S.points.map((p) => `<li>${p.n} × ${escapeHtml(p.name)}</li>`).join('')}</ul>` : ''}
         ${S.checks.length ? `<h3>Controle</h3><ul class="checks">${S.checks.map(check).join('')}</ul>` : ''}
         <p class="hint">Dit is een ontwerp, geen installatietekening. Laat 230 V buiten aanleggen door een erkend installateur.</p>
@@ -3137,11 +3139,11 @@ class App {
           break;
         case 'watt': {
           const v = parseFloat(String(raw).replace(',', '.'));
-          for (const i of items) if (i.type === 'stencil' && STENCIL_MAP[i.symbol]?.light) { if (v > 0) i.watt = v; else delete i.watt; }
+          for (const i of items) if (i.type === 'stencil' && (STENCIL_MAP[i.symbol]?.light || STENCIL_MAP[i.symbol]?.power)) { if (v > 0) i.watt = v; else delete i.watt; }
           break;
         }
         case 'volt':
-          for (const i of items) if (i.type === 'stencil' && STENCIL_MAP[i.symbol]?.light) i.volt = Number(raw);
+          for (const i of items) if (i.type === 'stencil' && (STENCIL_MAP[i.symbol]?.light || STENCIL_MAP[i.symbol]?.power)) i.volt = Number(raw);
           break;
         case 'growKind':
           for (const i of items) if (i.type === 'stencil' && CLIMBERS[raw] && (STENCIL_MAP[i.symbol]?.climb || STENCIL_MAP[i.symbol]?.climbPlant)) i.growKind = raw;

@@ -46,7 +46,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(cab && cab.order === Math.ceil(cab.m * 1.1), `bestellen met 10% reserve: ${cab.order} m`);
   assert(sum.w230 === 12 && sum.w12 === 5, `vermogen: ${sum.w230} W op 230 V, ${sum.w12} W op 12 V`);
   const ch = Object.fromEntries(sum.checks.map((c) => [c.label, c]));
-  assert(ch.Aangesloten.ok === false && /1 lamp zonder kabel/.test(ch.Aangesloten.text), `controle: ${ch.Aangesloten.text}`);
+  assert(ch.Aangesloten.ok === false && /1 lamp of apparaat zonder kabel/.test(ch.Aangesloten.text), `controle: ${ch.Aangesloten.text}`);
   assert(ch.Trafo.ok === false && ch.Aansluiting.ok === true && ch.Veiligheid, 'controle: trafo ontbreekt, aansluiting op het huis aanwezig, veiligheidsadvies');
   // overzicht via de balk
   await page.evaluate(() => { const a = window.app; a.setTool('lasso'); a.setSelection(new Set([a.store.doc.layers[0].items.find((i) => i.cable).id])); a.updateSelectionUI(); });
@@ -73,6 +73,26 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(over.stencils && over.cables.join() === 'k230b,k24b', 'kabels boven de grond: 230 V en 12/24 V');
   assert(over.checks.Aangesloten.ok === true && over.checks.Trafo.ok === true, 'wandlamp en hanglamp hangen aan een bovengrondse kabel; 24 V met trafo');
   assert(/H07RN-F/.test(over.checks.Veiligheid.text) && !/60 cm diep/.test(over.checks.Veiligheid.text), 'veiligheidsadvies voor 230 V boven de grond');
+  // pompen: waterornament zonder pomp, pomp aan een stopcontact, fonteinpomp op 12 V
+  const pomp = await page.evaluate(async () => {
+    const E = await import('./js/electra.js'); const { newDoc } = await import('./js/model.js');
+    const d = newDoc('Water');
+    d.layers[0].items.push(
+      { type: 'stencil', id: 'MK', symbol: 'el_meterkast', x: 0, y: 0, w: 0.45, h: 0.3, rot: 0 },
+      { type: 'stencil', id: 'Z', symbol: 'waterzuil', x: 6, y: 0, w: 1.2, h: 1.2, rot: 0 },
+      { type: 'stencil', id: 'F', symbol: 'fontein', x: 12, y: 0, w: 2, h: 2, rot: 0 },
+      { type: 'stencil', id: 'P1', symbol: 'pomp_fontein', x: 6, y: 0, w: 0.25, h: 0.25, rot: 0 },
+      { type: 'stencil', id: 'WC', symbol: 'el_wcd_paal', x: 7, y: 0.5, w: 0.3, h: 0.3, rot: 0 },
+      { type: 'stencil', id: 'VP', symbol: 'pomp_vijver', x: 20, y: 0, w: 0.35, h: 0.35, rot: 0 },
+      { type: 'shape', id: 'K', kind: 'line', cable: 'k230', points: [[0, 0], [7, 0.5]], color: '#c0392b', width: 0.02 },
+    );
+    const S = E.electraSummary(d);
+    return { devices: S.devices.map((x) => `${x.name}:${x.volt}:${x.watt}`), w230: S.w230, w12: S.w12, checks: Object.fromEntries(S.checks.map((c) => [c.label, c])) };
+  });
+  assert(pomp.devices.length === 2 && pomp.w12 === 15 && pomp.w230 === 60, `apparaten in het overzicht: ${pomp.devices.join(', ')}`);
+  assert(pomp.checks.Pompen.ok === false && /Fontein in rond bassin/.test(pomp.checks.Pompen.text) && !/Bronzuil/.test(pomp.checks.Pompen.text), `waterornament zonder pomp: ${pomp.checks.Pompen.text}`);
+  assert(pomp.checks.Aangesloten.ok === false && /1 lamp of apparaat/.test(pomp.checks.Aangesloten.text), 'de fonteinpomp bij een stopcontact heeft stroom, de vijverpomp nog niet');
+  assert(pomp.checks.Trafo.ok === false, 'een 12 V-fonteinpomp vraagt om een trafo');
   // buitenwandlamp: de muur aan de bovenkant, het licht schijnt van de muur af (naar +y), niet langs de muur
   await page.keyboard.press('Escape');
   const beam = await page.evaluate(async () => {

@@ -87,12 +87,18 @@ const fmtM = (m) => `${String(Math.round(m * 10) / 10).replace('.', ',')} m`;
 
 /** Is dit stencil een lamp of een elektrisch aansluitpunt? */
 export const isLight = (symbol) => !!STENCIL_MAP[symbol]?.light;
-export const isElectric = (symbol) => !!STENCIL_MAP[symbol]?.elec || isLight(symbol);
+export const isDevice = (symbol) => !!STENCIL_MAP[symbol]?.power;
+export const isElectric = (symbol) => !!STENCIL_MAP[symbol]?.elec || isLight(symbol) || isDevice(symbol);
 
 function distToSeg(p, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
   const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+/** Staat er een stopcontact vlakbij (binnen 1,5 m), waar een pomp of lamp met een stekker in kan? */
+function nearPoint(it, points) {
+  return points.some((p) => /^el_wcd/.test(p.symbol) && Math.hypot(p.x - it.x, p.y - it.y) <= 1.5);
 }
 
 /** Ligt dit punt op of vlak bij een kabel (die stroom levert)? */
@@ -108,12 +114,14 @@ function nearCable(p, cables, tol) {
  * aansluitpunten, en controles.
  */
 export function electraSummary(doc) {
-  const cables = [], lamps = [], points = [];
+  const cables = [], lamps = [], points = [], devices = [], ornaments = [];
   for (const l of doc.layers) {
     if (!l.visible) continue;
     for (const it of l.items) {
       if (it.type === 'shape' && it.cable) cables.push(it);
+      else if (it.type === 'stencil' && isDevice(it.symbol)) devices.push(it);
       else if (it.type === 'stencil' && isElectric(it.symbol)) (isLight(it.symbol) ? lamps : points).push(it);
+      if (it.type === 'stencil' && STENCIL_MAP[it.symbol]?.needsPump) ornaments.push(it);
     }
   }
   const byType = {};
@@ -131,19 +139,34 @@ export function electraSummary(doc) {
     lampRows.set(k, r);
     if (volt === 12) w12 += watt; else if (volt === 230) w230 += watt;
   }
+  const devRows = new Map();
+  for (const it of devices) {
+    const def = STENCIL_MAP[it.symbol];
+    const watt = it.watt ?? def.power.watt, volt = it.volt ?? def.power.volt;
+    const k = `${def.name}|${volt}|${watt}`;
+    const r = devRows.get(k) || { name: def.name, volt, watt, n: 0 };
+    r.n++;
+    devRows.set(k, r);
+    if (volt === 12) w12 += watt; else if (volt === 230) w230 += watt;
+  }
   for (const c of cables) if (c.cable === 'lichtsnoer') w230 += Math.round(lineLength(c) / CABLES.lichtsnoer.bulbs) * 1;
   const pointRows = new Map();
   for (const it of points) { const n = STENCIL_MAP[it.symbol].name; pointRows.set(n, (pointRows.get(n) || 0) + 1); }
   // controles
   const checks = [];
   const powered = cables.filter((c) => ['k230', 'k12', 'k230b', 'k24b'].includes(c.cable));
-  const loose = lamps.filter((it) => STENCIL_MAP[it.symbol].light.volt && !nearCable([it.x, it.y], powered, 0.6));
-  if (lamps.length) checks.push(loose.length ? { ok: false, label: 'Aangesloten', text: `${loose.length} lamp${loose.length > 1 ? 'en' : ''} zonder kabel ernaartoe (${[...new Set(loose.map((it) => STENCIL_MAP[it.symbol].name.toLowerCase()))].join(', ')}). Teken een kabel tot aan de lamp.` } : { ok: true, label: 'Aangesloten', text: 'Elke lamp ligt aan een kabel.' });
-  const has12 = lamps.some((it) => (it.volt ?? STENCIL_MAP[it.symbol].light.volt) === 12) || byType.k12 || byType.k24b;
+  const voltOf = (it) => it.volt ?? (STENCIL_MAP[it.symbol].light || STENCIL_MAP[it.symbol].power).volt;
+  const loose = [...lamps, ...devices].filter((it) => voltOf(it) && !nearCable([it.x, it.y], powered, 0.6) && !nearPoint(it, points));
+  if (lamps.length || devices.length) checks.push(loose.length ? { ok: false, label: 'Aangesloten', text: `${loose.length} lamp${loose.length > 1 ? 'en of apparaten' : ' of apparaat'} zonder kabel ernaartoe (${[...new Set(loose.map((it) => STENCIL_MAP[it.symbol].name.toLowerCase()))].join(', ')}). Teken een kabel tot aan de lamp of het apparaat, of zet er een stopcontact bij.` } : { ok: true, label: 'Aangesloten', text: 'Alle lampen en apparaten hebben stroom.' });
+  // waterornamenten die een pomp nodig hebben
+  const pumps = devices.filter((it) => STENCIL_MAP[it.symbol].power.kind === 'pomp');
+  const dry = ornaments.filter((o) => !pumps.some((p) => Math.hypot(p.x - o.x, p.y - o.y) <= Math.max(o.w || 1, o.h || 1) / 2 + 1.5));
+  if (ornaments.length) checks.push(dry.length ? { ok: false, label: 'Pompen', text: `${dry.map((o) => STENCIL_MAP[o.symbol].name).join(', ')}: nog geen pomp. Zet een fonteinpomp (Stencils ▸ Water) in of bij het waterornament.` } : { ok: true, label: 'Pompen', text: 'Elk waterornament heeft een pomp.' });
+  const has12 = [...lamps, ...devices].some((it) => voltOf(it) === 12) || byType.k12 || byType.k24b;
   const trafo = points.some((it) => it.symbol === 'el_trafo');
   if (has12) checks.push(trafo ? { ok: true, label: 'Trafo', text: `12/24 V met een trafo; totaal ±${w12} W (kies een trafo van minstens ${Math.ceil((w12 * 1.25) / 10) * 10} W).` } : { ok: false, label: 'Trafo', text: 'Er zijn 12/24 V-lampen of -kabels, maar geen trafo. Zet een trafo bij een buitenstopcontact of in de buitenkast.' });
   const hasSource = points.some((it) => STENCIL_MAP[it.symbol].elec?.source);
   if (cables.some((c) => c.cable === 'k230' || c.cable === 'k230b') || lamps.length) checks.push(hasSource ? { ok: true, label: 'Aansluiting', text: 'Er is een aansluiting op het huis (meterkast of buitenkast).' } : { ok: null, label: 'Aansluiting', text: 'Waar komt de stroom vandaan? Zet de aansluiting in de meterkast of een buitenkast in de tekening.' });
   if (byType.k230 || byType.k230b) checks.push({ ok: null, label: 'Veiligheid', text: `Buiten 230 V: altijd achter een aardlekschakelaar (30 mA)${byType.k230 ? ', grondkabel YMvK minstens 60 cm diep met afdeklint' : ''}${byType.k230b ? ', boven de grond een UV-bestendige kabel (H07RN-F), goed vastgezet en buiten handbereik of in een buis' : ''}, aansluitingen spatwaterdicht (IP44 of beter, grondspots IP67). Laat het door een erkend installateur aanleggen.` });
-  return { cables: cableRows, lamps: [...lampRows.values()], points: [...pointRows.entries()].map(([name, n]) => ({ name, n })), w230, w12, checks };
+  return { cables: cableRows, lamps: [...lampRows.values()], devices: [...devRows.values()], points: [...pointRows.entries()].map(([name, n]) => ({ name, n })), w230, w12, checks };
 }

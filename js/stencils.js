@@ -2415,7 +2415,7 @@ export const STENCILS = [
   },
   // --- Water (c = kleur van de rand: steen, cortenstaal, beton) ---
   {
-    id: 'waterschaal', name: 'Waterschaal (rond)', cat: 'Water', round: true, w: 0.9, h: 0.9, color: '#8c8c8c',
+    id: 'waterschaal', name: 'Waterschaal (rond)', cat: 'Water', needsPump: true, round: true, w: 0.9, h: 0.9, color: '#8c8c8c',
     draw(g, w, h, c, lw) {
       const rim = Math.max(0.05, w * 0.08);
       basinRound(g, w / 2, h / 2, rim, c, lw);
@@ -2424,7 +2424,7 @@ export const STENCILS = [
     },
   },
   {
-    id: 'waterzuil', name: 'Bronzuil op grindbed', cat: 'Water', round: true, w: 1.2, h: 1.2, color: '#9a968e',
+    id: 'waterzuil', name: 'Bronzuil op grindbed', cat: 'Water', needsPump: true, round: true, w: 1.2, h: 1.2, color: '#9a968e',
     draw(g, w, h, c, lw) {
       // verzonken bak met grind, zuil in het midden waar het water overheen stroomt
       g.fillStyle = hexA('#cfc6b4', 1);
@@ -2443,7 +2443,7 @@ export const STENCILS = [
     },
   },
   {
-    id: 'watertafel', name: 'Watertafel (vierkant)', cat: 'Water', round: false, w: 1.0, h: 1.0, color: '#8a4b2a',
+    id: 'watertafel', name: 'Watertafel (vierkant)', cat: 'Water', needsPump: true, round: false, w: 1.0, h: 1.0, color: '#8a4b2a',
     draw(g, w, h, c, lw) {
       basinRect(g, w, h, Math.max(0.03, Math.min(w, h) * 0.04), c, lw);
       ripples(g, 0, 0, Math.min(w, h) * 0.4, lw, 3);
@@ -2462,7 +2462,7 @@ export const STENCILS = [
     },
   },
   {
-    id: 'waterwand', name: 'Waterwand (water langs een muurtje)', cat: 'Water', round: false, w: 1.5, h: 0.5, color: '#5b5f63',
+    id: 'waterwand', name: 'Waterwand (water langs een muurtje)', cat: 'Water', needsPump: true, round: false, w: 1.5, h: 0.5, color: '#5b5f63',
     draw(g, w, h, c, lw) {
       // bovenkant = de wand; daarvoor het opvangbekken
       const wt = Math.min(0.12, h * 0.25);
@@ -2477,7 +2477,7 @@ export const STENCILS = [
     },
   },
   {
-    id: 'fontein', name: 'Fontein in rond bassin', cat: 'Water', round: true, w: 2.0, h: 2.0, color: '#b9b4ab',
+    id: 'fontein', name: 'Fontein in rond bassin', cat: 'Water', needsPump: true, round: true, w: 2.0, h: 2.0, color: '#b9b4ab',
     draw(g, w, h, c, lw) {
       const rim = Math.max(0.08, w * 0.06);
       basinRound(g, w / 2, h / 2, rim, c, lw);
@@ -2512,6 +2512,18 @@ export const STENCILS = [
       lily(g, -w * 0.25, -h * 0.1, Math.min(w, h) * 0.1);
       lily(g, -w * 0.15, h * 0.15, Math.min(w, h) * 0.07);
     },
+  },
+  {
+    id: 'pomp_fontein', name: 'Fonteinpomp voor een waterornament', cat: 'Water', round: true, w: 0.25, h: 0.25, color: '#2e6fb5', power: { watt: 15, volt: 12, kind: 'pomp' },
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'P', true); },
+  },
+  {
+    id: 'pomp_vijver', name: 'Vijverpomp (met filter)', cat: 'Water', round: true, w: 0.35, h: 0.35, color: '#2e6fb5', power: { watt: 60, volt: 230, kind: 'pomp' },
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'P', true); },
+  },
+  {
+    id: 'filter_uvc', name: 'Vijverfilter met UV-C', cat: 'Water', round: false, w: 0.6, h: 0.4, color: '#2e6fb5', power: { watt: 25, volt: 230, kind: 'filter' },
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'UV'); },
   },
   {
     id: 'vogelbad', name: 'Vogelbad', cat: 'Water', round: true, w: 0.5, h: 0.5, color: '#9a968e',
