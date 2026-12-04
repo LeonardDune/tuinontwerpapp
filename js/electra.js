@@ -12,6 +12,7 @@ export const CABLES = {
   k24b: { name: 'Laagspanning 12/24 V boven de grond', short: '12/24 V boven', color: '#e08a1e', dash: [], over: true, depth: 'UV-bestendige buitenkabel, vastzetten met clips; mag in een boom of langs een pergola' },
   buis: { name: 'Mantelbuis (leeg, voor later)', short: 'buis', color: '#7f8c8d', dash: [8, 2, 1, 2], depth: 'diep genoeg voor de kabel die er later in komt' },
   data: { name: 'Datakabel (buiten-UTP)', short: 'data', color: '#2e6fb5', dash: [1, 2], depth: 'in een mantelbuis' },
+  ledstrip: { name: 'Ledstrip (12/24 V)', short: 'ledstrip', color: '#e3a92b', dash: [], strip: true, wattPerM: 10, depth: 'in een aluminium profiel; met een ledvoeding of Casambi-module' },
   lichtsnoer: { name: 'Lichtsnoer (prikkabel met lampjes)', short: 'lichtsnoer', color: '#d4a017', dash: [], depth: 'boven de grond, opgehangen of langs een rand', bulbs: 0.5 },
 };
 
@@ -32,6 +33,11 @@ export function drawCable(g, item, rc, { paperToWorld, drawLabel }) {
   const mm = paperToWorld(1, rc.scale);
   g.save();
   g.lineCap = 'round'; g.lineJoin = 'round';
+  if (C.strip) {
+    // ledstrip: een gloed onder de lijn
+    g.save(); g.strokeStyle = 'rgba(255, 214, 90, 0.45)'; g.lineWidth = Math.max(mm * 3, 0.12);
+    g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke(); g.restore();
+  }
   g.strokeStyle = item.color || C.color;
   g.lineWidth = mm * (item.cable === 'lichtsnoer' ? 0.35 : 0.5);
   g.setLineDash(C.dash.map((d) => d * mm));
@@ -88,12 +94,36 @@ const fmtM = (m) => `${String(Math.round(m * 10) / 10).replace('.', ',')} m`;
 /** Is dit stencil een lamp of een elektrisch aansluitpunt? */
 export const isLight = (symbol) => !!STENCIL_MAP[symbol]?.light;
 export const isDevice = (symbol) => !!STENCIL_MAP[symbol]?.power;
-export const isElectric = (symbol) => !!STENCIL_MAP[symbol]?.elec || isLight(symbol) || isDevice(symbol);
+export const isCasambi = (symbol) => !!STENCIL_MAP[symbol]?.casambi;
+export const isElectric = (symbol) => !!STENCIL_MAP[symbol]?.elec || isLight(symbol) || isDevice(symbol) || isCasambi(symbol);
+
+/** Bediening van een lamp of ledstrip. */
+export const CONTROLS = { '': 'Gewone bediening', casambi: 'Casambi Ready (zit in de lamp)', module: 'Met een Casambi-module' };
 
 function distToSeg(p, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
   const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+/** Casambi in het ontwerp: aantallen, benodigde en geplaatste modules, en hoeveel losse groepen (netwerk). */
+function casambi(lamps, cables, points) {
+  const voltOf = (it) => it.volt ?? STENCIL_MAP[it.symbol].light.volt;
+  const ctrlLamps = lamps.filter((it) => it.ctrl);
+  const strips = cables.filter((c) => c.cable === 'ledstrip' && c.ctrl);
+  const parts = points.filter((it) => isCasambi(it.symbol));
+  const need = { 230: 0, 12: 0 }, have = { 230: 0, 12: 0 };
+  for (const it of ctrlLamps) if (it.ctrl === 'module') need[voltOf(it) === 12 ? 12 : 230]++;
+  need[12] += strips.length;
+  for (const it of parts) { const c = STENCIL_MAP[it.symbol].casambi; if (c.kind === 'module') have[c.serves === 12 ? 12 : 230]++; }
+  // netwerk: punten binnen ±15 m van elkaar vormen één groep
+  const pts = [...ctrlLamps.map((it) => [it.x, it.y]), ...strips.map((c) => c.points[0]), ...parts.map((it) => [it.x, it.y])];
+  const parent = pts.map((_, i) => i);
+  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) if (Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) <= 15) parent[find(i)] = find(j);
+  const groups = new Set(pts.map((_, i) => find(i))).size;
+  const kind = (k) => parts.filter((it) => STENCIL_MAP[it.symbol].casambi.kind === k).length;
+  return { nodes: pts.length, ready: ctrlLamps.filter((it) => it.ctrl === 'casambi').length, need, have, switches: kind('schakelaar'), sensors: kind('sensor'), gateway: kind('gateway'), groups };
 }
 
 /** Staat er een stopcontact vlakbij (binnen 1,5 m), waar een pomp of lamp met een stekker in kan? */
@@ -149,6 +179,7 @@ export function electraSummary(doc) {
     devRows.set(k, r);
     if (volt === 12) w12 += watt; else if (volt === 230) w230 += watt;
   }
+  for (const c of cables) if (c.cable === 'ledstrip') w12 += Math.round(lineLength(c) * CABLES.ledstrip.wattPerM);
   for (const c of cables) if (c.cable === 'lichtsnoer') w230 += Math.round(lineLength(c) / CABLES.lichtsnoer.bulbs) * 1;
   const pointRows = new Map();
   for (const it of points) { const n = STENCIL_MAP[it.symbol].name; pointRows.set(n, (pointRows.get(n) || 0) + 1); }
@@ -156,7 +187,8 @@ export function electraSummary(doc) {
   const checks = [];
   const powered = cables.filter((c) => ['k230', 'k12', 'k230b', 'k24b'].includes(c.cable));
   const voltOf = (it) => it.volt ?? (STENCIL_MAP[it.symbol].light || STENCIL_MAP[it.symbol].power).volt;
-  const loose = [...lamps, ...devices].filter((it) => voltOf(it) && !nearCable([it.x, it.y], powered, 0.6) && !nearPoint(it, points));
+  // binnenlampen hangen aan de installatie van het huis: die tellen hier niet mee
+  const loose = [...lamps, ...devices].filter((it) => voltOf(it) && !STENCIL_MAP[it.symbol].light?.inside && !nearCable([it.x, it.y], powered, 0.6) && !nearPoint(it, points));
   if (lamps.length || devices.length) checks.push(loose.length ? { ok: false, label: 'Aangesloten', text: `${loose.length} lamp${loose.length > 1 ? 'en of apparaten' : ' of apparaat'} zonder kabel ernaartoe (${[...new Set(loose.map((it) => STENCIL_MAP[it.symbol].name.toLowerCase()))].join(', ')}). Teken een kabel tot aan de lamp of het apparaat, of zet er een stopcontact bij.` } : { ok: true, label: 'Aangesloten', text: 'Alle lampen en apparaten hebben stroom.' });
   // waterornamenten die een pomp nodig hebben
   const pumps = devices.filter((it) => STENCIL_MAP[it.symbol].power.kind === 'pomp');
@@ -168,5 +200,15 @@ export function electraSummary(doc) {
   const hasSource = points.some((it) => STENCIL_MAP[it.symbol].elec?.source);
   if (cables.some((c) => c.cable === 'k230' || c.cable === 'k230b') || lamps.length) checks.push(hasSource ? { ok: true, label: 'Aansluiting', text: 'Er is een aansluiting op het huis (meterkast of buitenkast).' } : { ok: null, label: 'Aansluiting', text: 'Waar komt de stroom vandaan? Zet de aansluiting in de meterkast of een buitenkast in de tekening.' });
   if (byType.k230 || byType.k230b) checks.push({ ok: null, label: 'Veiligheid', text: `Buiten 230 V: altijd achter een aardlekschakelaar (30 mA)${byType.k230 ? ', grondkabel YMvK minstens 60 cm diep met afdeklint' : ''}${byType.k230b ? ', boven de grond een UV-bestendige kabel (H07RN-F), goed vastgezet en buiten handbereik of in een buis' : ''}, aansluitingen spatwaterdicht (IP44 of beter, grondspots IP67). Laat het door een erkend installateur aanleggen.` });
-  return { cables: cableRows, lamps: [...lampRows.values()], devices: [...devRows.values()], points: [...pointRows.entries()].map(([name, n]) => ({ name, n })), w230, w12, checks };
+  // Casambi: draadloos bedienbare lampen en ledstrips, modules, schakelaars en sensoren, en of ze elkaar bereiken
+  const cas = casambi(lamps, cables, points);
+  if (cas.nodes) {
+    const need = cas.need[230] + cas.need[12], have = cas.have[230] + cas.have[12];
+    const parts = [];
+    if (cas.ready) parts.push(`${cas.ready} Casambi Ready`);
+    if (need) parts.push(`${need} met een module (${[cas.need[230] ? `${cas.need[230]} × dimmer 230 V` : '', cas.need[12] ? `${cas.need[12]} × ledsturing 12/24 V` : ''].filter(Boolean).join(', ')})`);
+    checks.push({ ok: cas.groups <= 1 ? true : false, label: 'Casambi', text: `${parts.join(', ') || 'Casambi-onderdelen'}${cas.switches ? `, ${cas.switches} schakelaar${cas.switches > 1 ? 's' : ''}` : ''}${cas.sensors ? `, ${cas.sensors} sensor${cas.sensors > 1 ? 'en' : ''}` : ''}. ${cas.groups <= 1 ? 'Alle Casambi-punten bereiken elkaar (netwerk via Bluetooth, tot ±15 m tussen twee punten).' : `Niet alles bereikt elkaar: ${cas.groups} losse groepen (meer dan ±15 m ertussen). Zet er een Casambi-lamp of -module tussen.`}` });
+    if (need > have) checks.push({ ok: null, label: 'Casambi-modules', text: `Nog ${need - have} module${need - have > 1 ? 's' : ''} te plaatsen (Stencils ▸ Elektra): ${[cas.need[230] > cas.have[230] ? `${cas.need[230] - cas.have[230]} × dimmer 230 V` : '', cas.need[12] > cas.have[12] ? `${cas.need[12] - cas.have[12]} × ledsturing 12/24 V` : ''].filter(Boolean).join(', ')}.` });
+  }
+  return { casambi: cas, cables: cableRows, lamps: [...lampRows.values()], devices: [...devRows.values()], points: [...pointRows.entries()].map(([name, n]) => ({ name, n })), w230, w12, checks };
 }

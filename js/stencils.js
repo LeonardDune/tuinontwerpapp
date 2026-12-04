@@ -1100,7 +1100,7 @@ function socketSymbol(g, r, c, lw) {
   g.restore();
 }
 
-export const STENCIL_CATEGORIES = ['Bomen', 'Heesters & planten', 'Hagen', 'Vaste planten', 'Potten & bakken', 'Pergola\'s & klimplanten', 'Meubilair', 'Bouw & water', 'Water', 'Regenwater', 'Stenen, tegels en klinkers', 'Stapstenen', 'Schermen en schuttingen', 'Hekwerk en poorten', 'Huis: deuren en ramen', 'Verlichting', 'Elektra', 'Overig'];
+export const STENCIL_CATEGORIES = ['Bomen', 'Heesters & planten', 'Hagen', 'Vaste planten', 'Potten & bakken', 'Pergola\'s & klimplanten', 'Meubilair', 'Bouw & water', 'Water', 'Regenwater', 'Stenen, tegels en klinkers', 'Stapstenen', 'Schermen en schuttingen', 'Hekwerk en poorten', 'Huis: deuren en ramen', 'Verlichting', 'Verlichting binnen', 'Elektra', 'Overig'];
 
 export const STENCILS = [
   // --- Bomen (maat = kroondiameter) ---
@@ -2800,6 +2800,56 @@ export const STENCILS = [
     id: 'kabel_data', name: 'Datakabel (buiten-UTP)', cat: 'Elektra', cableTool: 'data', w: 2.4, h: 0.3, color: '#2e6fb5',
     draw(g, w, h, c) { g.save(); g.strokeStyle = c; g.lineWidth = h * 0.12; g.setLineDash([h * 0.15, h * 0.35]); g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.restore(); },
   },
+  // --- Verlichting binnen ---
+  {
+    id: 'lamp_plafond', name: 'Plafondlamp', cat: 'Verlichting binnen', round: true, w: 0.4, h: 0.4, color: '#55595e', light: { watt: 12, volt: 230, reach: 2.5, inside: true },
+    draw(g, w, h, c, lw) { glow(g, 2.5, 0.22); lampSymbol(g, w / 2, c, lw); },
+  },
+  {
+    id: 'lamp_hang_binnen', name: 'Hanglamp (boven tafel of aanrecht)', cat: 'Verlichting binnen', round: true, w: 0.45, h: 0.45, color: '#55595e', light: { watt: 9, volt: 230, reach: 1.8, inside: true },
+    draw(g, w, h, c, lw) { glow(g, 1.8, 0.25); g.save(); g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.arc(0, 0, w / 2, 0, TAU); g.stroke(); g.restore(); lampSymbol(g, w * 0.25, c, lw); },
+  },
+  {
+    id: 'spot_inbouw', name: 'Inbouwspot (downlight)', cat: 'Verlichting binnen', round: true, w: 0.12, h: 0.12, color: '#55595e', light: { watt: 5, volt: 230, reach: 1.2, inside: true },
+    draw(g, w, h, c, lw) { glow(g, 1.2, 0.25); g.save(); g.fillStyle = '#fff6d0'; g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.arc(0, 0, w / 2, 0, TAU); g.fill(); g.stroke(); g.fillStyle = c; g.beginPath(); g.arc(0, 0, w / 6, 0, TAU); g.fill(); g.restore(); },
+  },
+  {
+    id: 'lamp_wand_binnen', name: 'Wandlamp binnen', cat: 'Verlichting binnen', round: false, w: 0.25, h: 0.14, color: '#55595e', light: { watt: 6, volt: 230, reach: 2, inside: true },
+    draw(g, w, h, c, lw) { g.save(); g.translate(0, h / 2); g.rotate(Math.PI / 2); beam(g, 2, 140, 0.22); g.restore(); g.save(); g.fillStyle = hexA(c, 0.85); g.fillRect(-w / 2, -h / 2, w, h * 0.35); g.restore(); lampSymbol(g, h * 0.38, c, lw); },
+  },
+  {
+    id: 'lamp_staand', name: 'Staande lamp (vloerlamp)', cat: 'Verlichting binnen', round: true, w: 0.4, h: 0.4, color: '#55595e', light: { watt: 9, volt: 230, reach: 2, inside: true },
+    draw(g, w, h, c, lw) { glow(g, 2, 0.22); g.save(); g.strokeStyle = c; g.lineWidth = lw; g.setLineDash([lw * 3, lw * 2]); g.beginPath(); g.arc(0, 0, w / 2, 0, TAU); g.stroke(); g.restore(); lampSymbol(g, w * 0.22, c, lw); },
+  },
+  {
+    id: 'lamp_tafel', name: 'Tafellamp', cat: 'Verlichting binnen', round: true, w: 0.3, h: 0.3, color: '#55595e', light: { watt: 5, volt: 230, reach: 1.2, inside: true },
+    draw(g, w, h, c, lw) { glow(g, 1.2, 0.22); lampSymbol(g, w * 0.3, c, lw); },
+  },
+  {
+    id: 'ledstrip_lijn', name: 'Ledstrip (12/24 V, onder een kast, in een plint of trede)', cat: 'Verlichting binnen', cableTool: 'ledstrip', w: 2.4, h: 0.3, color: '#e3a92b',
+    draw(g, w, h) { g.save(); g.strokeStyle = 'rgba(255, 214, 90, 0.5)'; g.lineWidth = h * 0.5; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.strokeStyle = '#e3a92b'; g.lineWidth = h * 0.12; g.stroke(); g.restore(); },
+  },
+  // --- Casambi (draadloze lichtbediening via Bluetooth; geen hub nodig, bediening met de app) ---
+  {
+    id: 'casambi_schakelaar', name: 'Casambi draadloze schakelaar (aan de muur, zonder bedrading)', cat: 'Elektra', round: false, w: 0.25, h: 0.25, color: '#1f5fae', casambi: { kind: 'schakelaar' },
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'CS'); },
+  },
+  {
+    id: 'casambi_sensor', name: 'Casambi-sensor (beweging en daglicht)', cat: 'Elektra', round: true, w: 0.25, h: 0.25, color: '#1f5fae', casambi: { kind: 'sensor' },
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'C·S', true); },
+  },
+  {
+    id: 'casambi_module_dim', name: 'Casambi-inbouwmodule: dimmer 230 V', cat: 'Elektra', round: false, w: 0.3, h: 0.2, color: '#1f5fae', casambi: { kind: 'module', serves: 230 },
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'C~'); },
+  },
+  {
+    id: 'casambi_module_led', name: 'Casambi-module voor ledstrip of 12/24 V-lampen', cat: 'Elektra', round: false, w: 0.3, h: 0.2, color: '#1f5fae', casambi: { kind: 'module', serves: 12 },
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'C=' ); },
+  },
+  {
+    id: 'casambi_gateway', name: 'Casambi-gateway (bediening op afstand, optioneel)', cat: 'Elektra', round: false, w: 0.3, h: 0.3, color: '#1f5fae', casambi: { kind: 'gateway' },
+    draw(g, w, h, c, lw) { elecSymbol(g, w, h, c, lw, 'GW'); },
+  },
   {
     id: 'noordpijl', name: 'Noordpijl', cat: 'Overig', round: true, w: 2, h: 2, color: '#222222', fixedPaper: true,
     draw(g, w, h, c, lw) {
@@ -2945,6 +2995,19 @@ export function drawStencil(g, item, lw, paper, opts = {}) {
   } finally {
     fillOverride.line = null;
     maskOff = false;
+  }
+  // draadloos te bedienen (Casambi Ready of met een Casambi-module): klein blauw 'C' rechtsboven
+  if (item.ctrl && (def.light || def.casambi)) {
+    const r = Math.max(0.09, Math.min(item.w, item.h) * 0.28);
+    g.save();
+    g.rotate(-(item.rot || 0));
+    g.translate(Math.max(item.w, item.h) / 2, -Math.max(item.w, item.h) / 2);
+    g.fillStyle = item.ctrl === 'module' ? '#ffffff' : '#1f5fae'; g.strokeStyle = '#1f5fae'; g.lineWidth = lw;
+    g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.stroke();
+    g.fillStyle = item.ctrl === 'module' ? '#1f5fae' : '#ffffff';
+    g.font = `700 ${r * 1.3}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('C', 0, r * 0.05);
+    g.restore();
   }
   g.restore();
 }

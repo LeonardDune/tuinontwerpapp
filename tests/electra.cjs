@@ -93,6 +93,32 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   assert(pomp.checks.Pompen.ok === false && /Fontein in rond bassin/.test(pomp.checks.Pompen.text) && !/Bronzuil/.test(pomp.checks.Pompen.text), `waterornament zonder pomp: ${pomp.checks.Pompen.text}`);
   assert(pomp.checks.Aangesloten.ok === false && /1 lamp of apparaat/.test(pomp.checks.Aangesloten.text), 'de fonteinpomp bij een stopcontact heeft stroom, de vijverpomp nog niet');
   assert(pomp.checks.Trafo.ok === false, 'een 12 V-fonteinpomp vraagt om een trafo');
+  // binnenlampen en Casambi
+  const cas = await page.evaluate(async () => {
+    const E = await import('./js/electra.js'); const S = await import('./js/stencils.js'); const { newDoc } = await import('./js/model.js');
+    const d = newDoc('Casambi');
+    d.layers[0].items.push(
+      { type: 'stencil', id: 'A', symbol: 'lamp_plafond', x: 0, y: 0, w: 0.4, h: 0.4, rot: 0, ctrl: 'casambi' },
+      { type: 'stencil', id: 'B', symbol: 'spot_inbouw', x: 4, y: 0, w: 0.12, h: 0.12, rot: 0, ctrl: 'module' },
+      { type: 'stencil', id: 'C', symbol: 'lamp_wand', x: 40, y: 0, w: 0.3, h: 0.18, rot: 0, ctrl: 'casambi' },
+      { type: 'stencil', id: 'S', symbol: 'casambi_schakelaar', x: 2, y: 1, w: 0.25, h: 0.25, rot: 0 },
+      { type: 'shape', id: 'L', kind: 'line', cable: 'ledstrip', ctrl: 'module', points: [[0, 3], [3, 3]], color: '#e3a92b', width: 0.02 },
+    );
+    const s1 = E.electraSummary(d);
+    d.layers[0].items.push({ type: 'stencil', id: 'M', symbol: 'casambi_module_dim', x: 4, y: 0.5, w: 0.3, h: 0.2, rot: 0 }, { type: 'stencil', id: 'R', symbol: 'lamp_hang', x: 15, y: 0, w: 0.3, h: 0.3, rot: 0, ctrl: 'casambi' }, { type: 'stencil', id: 'R2', symbol: 'lamp_paal', x: 28, y: 0, w: 0.3, h: 0.3, rot: 0, ctrl: 'casambi' });
+    const s2 = E.electraSummary(d);
+    const ch = (s) => Object.fromEntries(s.checks.map((c) => [c.label, c]));
+    return { inside: S.STENCILS.filter((x) => x.cat === 'Verlichting binnen').length, c1: s1.casambi, k1: ch(s1), c2: s2.casambi, k2: ch(s2), w12: s1.w12, aang: ch(s1).Aangesloten };
+  });
+  assert(cas.inside >= 7, `${cas.inside} stencils voor verlichting binnen`);
+  assert(cas.c1.ready === 2 && cas.c1.need[230] === 1 && cas.c1.need[12] === 1 && cas.c1.switches === 1 && cas.w12 === 30, 'Casambi: 2 Ready, 1 dimmermodule en 1 ledsturing (ledstrip 3 m = 30 W) nodig, 1 schakelaar');
+  assert(cas.c1.groups === 2 && cas.k1.Casambi.ok === false && /2 losse groepen/.test(cas.k1.Casambi.text), `netwerk: de wandlamp op 40 m bereikt de rest niet (${cas.c1.groups} groepen)`);
+  assert(/Nog 2 modules/.test(cas.k1['Casambi-modules'].text), `modules nog te plaatsen: ${cas.k1['Casambi-modules'].text}`);
+  assert(cas.c2.groups === 1 && cas.k2.Casambi.ok === true && /Nog 1 module/.test(cas.k2['Casambi-modules'].text), 'met een lamp ertussen bereikt alles elkaar; een geplaatste module telt mee');
+  assert(!cas.aang || !/plafondlamp|inbouwspot/i.test(cas.aang.text), 'binnenlampen tellen niet als "zonder kabel"');
+  await page.evaluate(async () => { const a = window.app; const { newDoc } = await import('./js/model.js'); const d = newDoc('B'); d.layers[0].items.push({ type: 'stencil', id: 'X', symbol: 'lamp_plafond', x: 0, y: 0, w: 0.4, h: 0.4, rot: 0 }); a.openDoc(d, true); a.setTool('lasso'); a.setSelection(new Set(['X'])); a.updateSelectionUI(); });
+  await page.selectOption('#selection-bar [data-k="ctrl"]', 'casambi');
+  assert(await page.evaluate(() => window.app.store.findItem('X').item.ctrl === 'casambi'), 'in de balk: bediening "Casambi Ready" kiezen');
   // buitenwandlamp: de muur aan de bovenkant, het licht schijnt van de muur af (naar +y), niet langs de muur
   await page.keyboard.press('Escape');
   const beam = await page.evaluate(async () => {

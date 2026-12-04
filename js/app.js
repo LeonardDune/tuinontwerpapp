@@ -19,7 +19,7 @@ import { openPlantList } from './plantlist.js';
 import { loadEsveld, importEsveld, removeEsveld, ESVELD } from './esveld.js';
 import { loadGroenten } from './groenten.js';
 import { gardenPlants } from './moestuin.js';
-import { CABLES, lineLength, electraSummary, isElectric } from './electra.js';
+import { CABLES, CONTROLS, lineLength, electraSummary, isElectric } from './electra.js';
 import { loadNames, applyNames, NLNAMES } from './nlnamen.js';
 import { loadAgm, importAgm, removeAgm, applyAgm, AGM } from './agm.js';
 
@@ -2320,6 +2320,10 @@ class App {
         html += field('watt', 'Vermogen', String(it.watt ?? L.watt), 'W');
         html += `<select data-k="volt" title="Spanning"><option value="230" ${(it.volt ?? L.volt) === 230 ? 'selected' : ''}>230 V</option><option value="12" ${(it.volt ?? L.volt) === 12 ? 'selected' : ''}>12/24 V</option></select>`;
       }
+      if ((it.type === 'stencil' && STENCIL_MAP[it.symbol]?.light?.volt) || (it.type === 'shape' && it.cable === 'ledstrip')) {
+        const opts = it.type === 'shape' ? { '': CONTROLS[''], module: CONTROLS.module } : CONTROLS;
+        html += `<select data-k="ctrl" title="Bediening: gewoon, of draadloos met Casambi (app, schakelaars, sensoren, scènes)">${Object.entries(opts).map(([k, v]) => `<option value="${k}" ${(it.ctrl || '') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+      }
       if ((it.type === 'shape' && it.cable) || (it.type === 'stencil' && isElectric(it.symbol))) html += `<button type="button" class="tgl" data-act="electra" title="Kabellengtes, lampen, vermogen en controles van de hele tuin">Elektra-overzicht</button>`;
       const elKind = it.type === 'stencil' && items.length === 1 ? elementKind(it.symbol) : null;
       if (elKind) {
@@ -2635,6 +2639,7 @@ class App {
         ${S.lamps.length ? `<table><thead><tr><th>Lamp</th><th>Aantal</th><th>Spanning</th><th>Vermogen</th></tr></thead><tbody>${S.lamps.map((l) => `<tr><td>${escapeHtml(l.name)}</td><td>${l.n}</td><td>${l.volt ? `${l.volt} V` : 'zonne-energie'}</td><td>${l.n} × ${l.watt} W</td></tr>`).join('')}</tbody></table>` : '<p class="hint">Nog geen lampen (Stencils ▸ Verlichting).</p>'}
         ${S.devices.length ? `<h3>Apparaten</h3><table><thead><tr><th>Apparaat</th><th>Aantal</th><th>Spanning</th><th>Vermogen</th></tr></thead><tbody>${S.devices.map((l) => `<tr><td>${escapeHtml(l.name)}</td><td>${l.n}</td><td>${l.volt} V</td><td>${l.n} × ${l.watt} W</td></tr>`).join('')}</tbody></table>` : ''}
         ${S.lamps.length || S.devices.length ? `<p class="hint">Totaal: ${S.w230} W op 230 V${S.w12 ? `, ${S.w12} W op 12/24 V` : ''}.</p>` : ''}
+        ${S.casambi.nodes ? `<h3>Casambi</h3><p class="hint">${S.casambi.ready} lamp${S.casambi.ready === 1 ? '' : 'en'} Casambi Ready · modules nodig: ${S.casambi.need[230]} × dimmer 230 V, ${S.casambi.need[12]} × ledsturing 12/24 V (geplaatst: ${S.casambi.have[230] + S.casambi.have[12]}) · ${S.casambi.switches} schakelaar${S.casambi.switches === 1 ? '' : 's'}, ${S.casambi.sensors} sensor${S.casambi.sensors === 1 ? '' : 'en'}${S.casambi.gateway ? ', gateway voor bediening op afstand' : ''}. Bediening en scènes stel je in met de Casambi-app; een hub is niet nodig.</p>` : ''}
         ${S.points.length ? `<h3>Aansluitpunten</h3><ul class="plain">${S.points.map((p) => `<li>${p.n} × ${escapeHtml(p.name)}</li>`).join('')}</ul>` : ''}
         ${S.checks.length ? `<h3>Controle</h3><ul class="checks">${S.checks.map(check).join('')}</ul>` : ''}
         <p class="hint">Dit is een ontwerp, geen installatietekening. Laat 230 V buiten aanleggen door een erkend installateur.</p>
@@ -3133,6 +3138,9 @@ class App {
           break;
         case 'grow':
           for (const i of items) if (i.type === 'stencil' && STENCIL_MAP[i.symbol]?.climb && GROW[raw]) i.grow = raw;
+          break;
+        case 'ctrl':
+          for (const i of items) if ((i.type === 'stencil' && STENCIL_MAP[i.symbol]?.light) || (i.type === 'shape' && i.cable === 'ledstrip')) { if (raw) i.ctrl = raw; else delete i.ctrl; }
           break;
         case 'cableType':
           for (const i of items) if (i.type === 'shape' && i.cable && CABLES[raw]) { i.cable = raw; i.color = CABLES[raw].color; }
