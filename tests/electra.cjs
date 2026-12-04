@@ -55,6 +55,19 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   const txt = await page.locator('#dlg-electra').innerText();
   assert(/Grondkabel 230 V/.test(txt) && /Staande tuinlamp/.test(txt) && /Trafo/.test(txt), 'Elektra-overzicht met kabels, lampen en controle');
   await page.screenshot({ path: path.join(OUT, 'elektra-overzicht.png') });
+  // buitenwandlamp: de muur aan de bovenkant, het licht schijnt van de muur af (naar +y), niet langs de muur
+  await page.keyboard.press('Escape');
+  const beam = await page.evaluate(async () => {
+    const a = window.app; const { newDoc } = await import('./js/model.js');
+    const d = newDoc('Wand');
+    d.layers[0].items.push({ type: 'stencil', id: 'W', symbol: 'lamp_wand', x: 0, y: 0, w: 0.3, h: 0.18, rot: 0, color: '#3c4045' });
+    a.openDoc(d, true); a.cam.zoom = 80; a.cam.rot = 0; a.cam.x = 300; a.cam.y = 200; a.cameraChanged(); a.setSelection(new Set());
+    a.requestRender(); await new Promise((r) => setTimeout(r, 300));
+    const ctx = a.canvas.getContext('2d'); const k = a.canvas.width / a.canvas.getBoundingClientRect().width;
+    const px = (X, Y) => { const s = a.cam.toScreen([X, Y]); const p = ctx.getImageData(Math.round(s[0] * k), Math.round(s[1] * k), 1, 1).data; return p[0] + p[1] - 2 * p[2]; }; // geel = veel rood/groen, weinig blauw
+    return { front: px(0, 1.2), side: px(1.2, 0), back: px(0, -1.2) };
+  });
+  assert(beam.front > beam.side + 15 && beam.front > beam.back + 15, `buitenwandlamp schijnt van de muur af (geel ervoor ${beam.front}, opzij ${beam.side}, achter ${beam.back})`);
   assert(!errors.length, 'geen JavaScript-fouten' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await b.close();
   console.log('Alle elektratests geslaagd.');

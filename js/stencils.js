@@ -2696,7 +2696,8 @@ export const STENCILS = [
   {
     id: 'lamp_wand', name: 'Buitenwandlamp', cat: 'Verlichting', round: false, w: 0.3, h: 0.18, color: '#3c4045', light: { watt: 7, volt: 230, reach: 3 },
     draw(g, w, h, c, lw) {
-      g.save(); g.translate(0, h / 2); beam(g, 3, 150, 0.3); g.restore();
+      // de muur zit aan de bovenkant (−y): het licht schijnt van de muur af (+y)
+      g.save(); g.translate(0, h / 2); g.rotate(Math.PI / 2); beam(g, 3, 150, 0.3); g.restore();
       g.save(); g.fillStyle = hexA(c, 0.85); g.fillRect(-w / 2, -h / 2, w, h * 0.35); g.restore();
       lampSymbol(g, h * 0.38, c, lw);
     },
