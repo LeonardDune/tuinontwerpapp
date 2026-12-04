@@ -7,7 +7,9 @@ import { STENCIL_MAP } from './stencils.js';
 /** Soorten kabels en leidingen; kleuren en streepjes volgen ongeveer de gewoonte op installatietekeningen. */
 export const CABLES = {
   k230: { name: 'Grondkabel 230 V (YMvK)', short: '230 V', color: '#c0392b', dash: [5, 2.5], depth: 'minstens 60 cm diep, met afdeklint erboven' },
-  k12: { name: 'Laagspanning 12/24 V', short: '12 V', color: '#e08a1e', dash: [2.5, 1.5], depth: 'ondiep (±20 cm) mag' },
+  k12: { name: 'Laagspanning 12/24 V (in de grond)', short: '12/24 V', color: '#e08a1e', dash: [2.5, 1.5], depth: 'ondiep (±20 cm) mag' },
+  k230b: { name: 'Kabel 230 V boven de grond (langs muur, pergola of in een boom)', short: '230 V boven', color: '#c0392b', dash: [], over: true, depth: 'UV-bestendige buitenkabel (bijv. H07RN-F), om de 30–50 cm vastzetten met kabelclips; buiten handbereik of in een buis' },
+  k24b: { name: 'Laagspanning 12/24 V boven de grond', short: '12/24 V boven', color: '#e08a1e', dash: [], over: true, depth: 'UV-bestendige buitenkabel, vastzetten met clips; mag in een boom of langs een pergola' },
   buis: { name: 'Mantelbuis (leeg, voor later)', short: 'buis', color: '#7f8c8d', dash: [8, 2, 1, 2], depth: 'diep genoeg voor de kabel die er later in komt' },
   data: { name: 'Datakabel (buiten-UTP)', short: 'data', color: '#2e6fb5', dash: [1, 2], depth: 'in een mantelbuis' },
   lichtsnoer: { name: 'Lichtsnoer (prikkabel met lampjes)', short: 'lichtsnoer', color: '#d4a017', dash: [], depth: 'boven de grond, opgehangen of langs een rand', bulbs: 0.5 },
@@ -38,6 +40,20 @@ export function drawCable(g, item, rc, { paperToWorld, drawLabel }) {
   if (item.kind === 'polygon') g.closePath();
   g.stroke();
   g.setLineDash([]);
+  // boven de grond: korte dwarsstreepjes om de meter (de bevestigingspunten)
+  if (C.over) {
+    g.strokeStyle = item.color || C.color;
+    g.lineWidth = mm * 0.35;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 1e-6) continue;
+      const nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L, t = mm * 1.2;
+      for (let s = 0.5; s < L; s += 1) {
+        const x = a[0] + ((b[0] - a[0]) * s) / L, y = a[1] + ((b[1] - a[1]) * s) / L;
+        g.beginPath(); g.moveTo(x - nx * t, y - ny * t); g.lineTo(x + nx * t, y + ny * t); g.stroke();
+      }
+    }
+  }
   // lichtsnoer: lampjes om de halve meter
   if (C.bulbs) {
     g.fillStyle = '#ffd54a';
@@ -120,14 +136,14 @@ export function electraSummary(doc) {
   for (const it of points) { const n = STENCIL_MAP[it.symbol].name; pointRows.set(n, (pointRows.get(n) || 0) + 1); }
   // controles
   const checks = [];
-  const powered = cables.filter((c) => c.cable === 'k230' || c.cable === 'k12');
+  const powered = cables.filter((c) => ['k230', 'k12', 'k230b', 'k24b'].includes(c.cable));
   const loose = lamps.filter((it) => STENCIL_MAP[it.symbol].light.volt && !nearCable([it.x, it.y], powered, 0.6));
   if (lamps.length) checks.push(loose.length ? { ok: false, label: 'Aangesloten', text: `${loose.length} lamp${loose.length > 1 ? 'en' : ''} zonder kabel ernaartoe (${[...new Set(loose.map((it) => STENCIL_MAP[it.symbol].name.toLowerCase()))].join(', ')}). Teken een kabel tot aan de lamp.` } : { ok: true, label: 'Aangesloten', text: 'Elke lamp ligt aan een kabel.' });
-  const has12 = lamps.some((it) => (it.volt ?? STENCIL_MAP[it.symbol].light.volt) === 12) || byType.k12;
+  const has12 = lamps.some((it) => (it.volt ?? STENCIL_MAP[it.symbol].light.volt) === 12) || byType.k12 || byType.k24b;
   const trafo = points.some((it) => it.symbol === 'el_trafo');
   if (has12) checks.push(trafo ? { ok: true, label: 'Trafo', text: `12/24 V met een trafo; totaal ±${w12} W (kies een trafo van minstens ${Math.ceil((w12 * 1.25) / 10) * 10} W).` } : { ok: false, label: 'Trafo', text: 'Er zijn 12/24 V-lampen of -kabels, maar geen trafo. Zet een trafo bij een buitenstopcontact of in de buitenkast.' });
   const hasSource = points.some((it) => STENCIL_MAP[it.symbol].elec?.source);
-  if (cables.some((c) => c.cable === 'k230') || lamps.length) checks.push(hasSource ? { ok: true, label: 'Aansluiting', text: 'Er is een aansluiting op het huis (meterkast of buitenkast).' } : { ok: null, label: 'Aansluiting', text: 'Waar komt de stroom vandaan? Zet de aansluiting in de meterkast of een buitenkast in de tekening.' });
-  if (byType.k230) checks.push({ ok: null, label: 'Veiligheid', text: 'Buiten 230 V: altijd achter een aardlekschakelaar (30 mA), grondkabel YMvK minstens 60 cm diep met afdeklint, aansluitingen spatwaterdicht (IP44 of beter, grondspots IP67). Laat het door een erkend installateur aanleggen.' });
+  if (cables.some((c) => c.cable === 'k230' || c.cable === 'k230b') || lamps.length) checks.push(hasSource ? { ok: true, label: 'Aansluiting', text: 'Er is een aansluiting op het huis (meterkast of buitenkast).' } : { ok: null, label: 'Aansluiting', text: 'Waar komt de stroom vandaan? Zet de aansluiting in de meterkast of een buitenkast in de tekening.' });
+  if (byType.k230 || byType.k230b) checks.push({ ok: null, label: 'Veiligheid', text: `Buiten 230 V: altijd achter een aardlekschakelaar (30 mA)${byType.k230 ? ', grondkabel YMvK minstens 60 cm diep met afdeklint' : ''}${byType.k230b ? ', boven de grond een UV-bestendige kabel (H07RN-F), goed vastgezet en buiten handbereik of in een buis' : ''}, aansluitingen spatwaterdicht (IP44 of beter, grondspots IP67). Laat het door een erkend installateur aanleggen.` });
   return { cables: cableRows, lamps: [...lampRows.values()], points: [...pointRows.entries()].map(([name, n]) => ({ name, n })), w230, w12, checks };
 }

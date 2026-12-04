@@ -55,6 +55,24 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   const txt = await page.locator('#dlg-electra').innerText();
   assert(/Grondkabel 230 V/.test(txt) && /Staande tuinlamp/.test(txt) && /Trafo/.test(txt), 'Elektra-overzicht met kabels, lampen en controle');
   await page.screenshot({ path: path.join(OUT, 'elektra-overzicht.png') });
+  // bovengrondse kabel naar een wandlamp en een hanglamp (24 V)
+  const over = await page.evaluate(async () => {
+    const E = await import('./js/electra.js'); const S = await import('./js/stencils.js'); const { newDoc } = await import('./js/model.js');
+    const d = newDoc('Boven');
+    d.layers[0].items.push(
+      { type: 'stencil', id: 'MK', symbol: 'el_meterkast', x: 0, y: 0, w: 0.45, h: 0.3, rot: 0 },
+      { type: 'stencil', id: 'WL', symbol: 'lamp_wand', x: 4, y: 0, w: 0.3, h: 0.18, rot: 0 },
+      { type: 'stencil', id: 'TR', symbol: 'el_trafo', x: 4, y: 1, w: 0.35, h: 0.25, rot: 0 },
+      { type: 'stencil', id: 'HL', symbol: 'lamp_hang', x: 4, y: 5, w: 0.3, h: 0.3, rot: 0, volt: 12 },
+      { type: 'shape', id: 'K1', kind: 'line', cable: 'k230b', points: [[0, 0], [4, 0]], color: '#c0392b', width: 0.02 },
+      { type: 'shape', id: 'K2', kind: 'line', cable: 'k24b', points: [[4, 1], [4, 5]], color: '#e08a1e', width: 0.02 },
+    );
+    const sum = E.electraSummary(d);
+    return { stencils: ['kabel_230_boven', 'kabel_24_boven'].every((id) => S.STENCIL_MAP[id]?.cableTool), cables: sum.cables.map((c) => c.key).sort(), checks: Object.fromEntries(sum.checks.map((c) => [c.label, c])) };
+  });
+  assert(over.stencils && over.cables.join() === 'k230b,k24b', 'kabels boven de grond: 230 V en 12/24 V');
+  assert(over.checks.Aangesloten.ok === true && over.checks.Trafo.ok === true, 'wandlamp en hanglamp hangen aan een bovengrondse kabel; 24 V met trafo');
+  assert(/H07RN-F/.test(over.checks.Veiligheid.text) && !/60 cm diep/.test(over.checks.Veiligheid.text), 'veiligheidsadvies voor 230 V boven de grond');
   // buitenwandlamp: de muur aan de bovenkant, het licht schijnt van de muur af (naar +y), niet langs de muur
   await page.keyboard.press('Escape');
   const beam = await page.evaluate(async () => {

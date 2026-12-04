@@ -2769,8 +2769,16 @@ export const STENCILS = [
     draw(g, w, h, c) { g.save(); g.strokeStyle = c; g.lineWidth = h * 0.12; g.setLineDash([h * 0.9, h * 0.45]); g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.restore(); },
   },
   {
-    id: 'kabel_12', name: 'Laagspanningskabel 12/24 V', cat: 'Elektra', cableTool: 'k12', w: 2.4, h: 0.3, color: '#e08a1e',
+    id: 'kabel_12', name: 'Laagspanningskabel 12/24 V (in de grond)', cat: 'Elektra', cableTool: 'k12', w: 2.4, h: 0.3, color: '#e08a1e',
     draw(g, w, h, c) { g.save(); g.strokeStyle = c; g.lineWidth = h * 0.12; g.setLineDash([h * 0.45, h * 0.3]); g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.restore(); },
+  },
+  {
+    id: 'kabel_230_boven', name: 'Kabel 230 V boven de grond (naar wand- of hanglamp)', cat: 'Elektra', cableTool: 'k230b', w: 2.4, h: 0.3, color: '#c0392b',
+    draw(g, w, h, c) { g.save(); g.strokeStyle = c; g.lineWidth = h * 0.12; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); for (let x = -w / 2 + w / 8; x < w / 2; x += w / 4) { g.moveTo(x, -h * 0.3); g.lineTo(x, h * 0.3); } g.stroke(); g.restore(); },
+  },
+  {
+    id: 'kabel_24_boven', name: 'Laagspanning 12/24 V boven de grond', cat: 'Elektra', cableTool: 'k24b', w: 2.4, h: 0.3, color: '#e08a1e',
+    draw(g, w, h, c) { g.save(); g.strokeStyle = c; g.lineWidth = h * 0.12; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); for (let x = -w / 2 + w / 8; x < w / 2; x += w / 4) { g.moveTo(x, -h * 0.3); g.lineTo(x, h * 0.3); } g.stroke(); g.restore(); },
   },
   {
     id: 'kabel_buis', name: 'Mantelbuis (leeg, voor later)', cat: 'Elektra', cableTool: 'buis', w: 2.4, h: 0.3, color: '#7f8c8d',
