@@ -882,3 +882,18 @@ a.esvlink.seed, a.esvlink.rhs { margin-left: 2px; }
 .electra th { font-weight: 600; color: var(--muted, #666); }
 .electra h3 { margin: 12px 0 4px; font-size: 14px; }
 .electra ul.plain { margin: 4px 0; padding-left: 18px; font-size: 13px; }
+/* profiel indelen */
+.profile svg.pbar { display: block; margin: 8px 0; touch-action: none; user-select: none; }
+.profile .pbar .rail { fill: #2f3236; }
+.profile .pbar .zone { fill: rgba(31, 95, 174, 0.28); stroke: #1f5fae; stroke-width: 1; }
+.profile .pbar .tick { stroke: #8a8f95; }
+.profile .pbar .tl { font-size: 10px; fill: #6b6f74; text-anchor: middle; }
+.profile .pbar .spot circle { fill: #fff6d0; stroke: #2f3236; stroke-width: 1.5; }
+.profile .pbar .spot { cursor: grab; }
+.profile .pbar .spot text { font-size: 11px; text-anchor: middle; fill: #2f3236; pointer-events: none; }
+.profile .pbar .spot.richt circle { fill: #ffe3a0; }
+.profile table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.profile td { padding: 3px 4px; border-bottom: 1px solid var(--line, #eee); }
+.profile td input { width: 64px; }
+.profile .cas { color: #1f5fae; font-weight: 600; font-size: 12px; }
+.profile h3 small { font-weight: 400; color: var(--muted, #777); }

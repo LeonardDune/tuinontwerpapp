@@ -2826,6 +2826,14 @@ export const STENCILS = [
     draw(g, w, h, c, lw) { glow(g, 1.2, 0.22); lampSymbol(g, w * 0.3, c, lw); },
   },
   {
+    id: 'profiel_48', name: 'Magneetrail 48 V met spots (down, chameleon, richt)', cat: 'Verlichting binnen', cableTool: 'rail48', w: 2.4, h: 0.3, color: '#2f3236',
+    draw(g, w, h) { g.save(); g.strokeStyle = '#2f3236'; g.lineWidth = h * 0.22; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.fillStyle = '#fff6d0'; g.strokeStyle = '#2f3236'; g.lineWidth = h * 0.05; for (let i = 0; i < 4; i++) { const x = -w / 2 + w * (i + 0.5) / 4; g.beginPath(); g.arc(x, 0, h * 0.2, 0, TAU); g.fill(); g.stroke(); } g.restore(); },
+  },
+  {
+    id: 'profiel_230', name: 'Spanningsrail 230 V met spots', cat: 'Verlichting binnen', cableTool: 'rail230', w: 2.4, h: 0.3, color: '#2f3236',
+    draw(g, w, h) { g.save(); g.strokeStyle = '#2f3236'; g.lineWidth = h * 0.22; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.fillStyle = '#fff6d0'; g.strokeStyle = '#2f3236'; g.lineWidth = h * 0.05; for (let i = 0; i < 3; i++) { const x = -w / 2 + w * (i + 0.5) / 3; g.beginPath(); g.arc(x, 0, h * 0.25, 0, TAU); g.fill(); g.stroke(); } g.restore(); },
+  },
+  {
     id: 'ledstrip_lijn', name: 'Ledstrip (12/24 V, onder een kast, in een plint of trede)', cat: 'Verlichting binnen', cableTool: 'ledstrip', w: 2.4, h: 0.3, color: '#e3a92b',
     draw(g, w, h) { g.save(); g.strokeStyle = 'rgba(255, 214, 90, 0.5)'; g.lineWidth = h * 0.5; g.beginPath(); g.moveTo(-w / 2, 0); g.lineTo(w / 2, 0); g.stroke(); g.strokeStyle = '#e3a92b'; g.lineWidth = h * 0.12; g.stroke(); g.restore(); },
   },

@@ -119,6 +119,45 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   await page.evaluate(async () => { const a = window.app; const { newDoc } = await import('./js/model.js'); const d = newDoc('B'); d.layers[0].items.push({ type: 'stencil', id: 'X', symbol: 'lamp_plafond', x: 0, y: 0, w: 0.4, h: 0.4, rot: 0 }); a.openDoc(d, true); a.setTool('lasso'); a.setSelection(new Set(['X'])); a.updateSelectionUI(); });
   await page.selectOption('#selection-bar [data-k="ctrl"]', 'casambi');
   assert(await page.evaluate(() => window.app.store.findItem('X').item.ctrl === 'casambi'), 'in de balk: bediening "Casambi Ready" kiezen');
+  // profielen met spots: zelf plaatsen, Casambi per deel
+  const prof = await page.evaluate(async () => {
+    const E = await import('./js/electra.js'); const { newDoc } = await import('./js/model.js');
+    const d = newDoc('Profiel');
+    const rail = { type: 'shape', id: 'R', kind: 'line', cable: 'rail48', points: [[0, 0], [4, 0]], color: '#2f3236', width: 0.02 };
+    d.layers[0].items.push(rail);
+    const def = E.profileCounts(rail);
+    const even = E.evenSpots(4, { down: 4, richt: 2 });
+    rail.spots = [{ type: 'down', t: 0.3 }, { type: 'richt', t: 1.1 }, { type: 'kameleon', t: 3.6 }];
+    rail.zones = [{ from: 3, to: 4, ctrl: 'module' }];
+    const spots = E.profileSpots(rail);
+    const S = E.electraSummary(d);
+    return { def, order: even.map((s) => s.type[0]).join(''), pos: spots.map((s) => `${s.type}@${s.x.toFixed(1)}${s.zone ? 'C' : ''}`).join(' '), w48: S.w48, v: S.checks.find((c) => c.label === 'Voeding 48 V')?.text, need: S.casambi.need[12] };
+  });
+  assert(prof.def.down === 5, `nieuw profiel: een downlight om de 80 cm (4 m: ${prof.def.down})`);
+  assert(prof.order.length === 6 && (prof.order.match(/r/g) || []).length === 2 && !/rr/.test(prof.order), `gelijk verdelen mengt de soorten: ${prof.order}`);
+  assert(prof.pos === 'down@0.3 richt@1.1 kameleon@3.6C', `spots op hun eigen plek, de chameleon in het Casambi-deel: ${prof.pos}`);
+  assert(prof.w48 === 21 && /minstens 30 W/.test(prof.v) && prof.need === 1, `48 V: ${prof.w48} W; één Casambi-module voor het deel`);
+  await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((x) => x.close()));
+  await page.evaluate(async () => { const a = window.app; const { newDoc } = await import('./js/model.js'); const d = newDoc('P2'); d.layers[0].items.push({ type: 'shape', id: 'R', kind: 'line', cable: 'rail48', points: [[0, 0], [4, 0]], color: '#2f3236', width: 0.02 }); a.openDoc(d, true); a.setTool('lasso'); a.setSelection(new Set(['R'])); a.updateSelectionUI(); });
+  await page.click('#selection-bar [data-act="profileEdit"]');
+  const pd = page.locator('#dlg-profile');
+  assert(await pd.isVisible() && await pd.locator('g.spot').count() === 5, 'venster "Profiel indelen" met de 5 spots op de balk');
+  await pd.locator('[data-add="richt"]').click();
+  const box = await pd.locator('svg.pbar').boundingBox();
+  await page.mouse.click(box.x + box.width * ((20 + 0.6 * 600) / 640), box.y + box.height * 0.5); // tussen twee spots, op 2,4 m
+  let sp = await page.evaluate(() => window.app.store.findItem('R').item.spots);
+  assert(sp.length === 6 && sp.some((s) => s.type === 'richt' && Math.abs(s.t - 2.4) < 0.1), 'tik op de balk: een richtspot op die plek (2,4 m)');
+  // een spot verslepen
+  const g0 = await pd.locator('g.spot').first().boundingBox();
+  await page.mouse.move(g0.x + g0.width / 2, g0.y + g0.height / 2); await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2, { steps: 5 }); await page.mouse.up();
+  sp = await page.evaluate(() => window.app.store.findItem('R').item.spots);
+  assert(sp.length === 6 && Math.abs(sp[0].t - 0.72) < 0.15, `spot verslepen (nu op ${sp[0].t} m)`);
+  await pd.locator('[data-sy="0"]').selectOption('kameleon');
+  await pd.locator('[data-act="zoneAdd"]').click();
+  const it = await page.evaluate(() => window.app.store.findItem('R').item);
+  assert(it.spots.some((s) => s.type === 'kameleon') && it.zones?.length === 1, `soort wijzigen en een Casambi-deel toevoegen (${it.zones?.[0].from}–${it.zones?.[0].to} m)`);
+  await page.screenshot({ path: path.join(OUT, 'profiel.png') });
+  await pd.locator('footer button').click();
   // buitenwandlamp: de muur aan de bovenkant, het licht schijnt van de muur af (naar +y), niet langs de muur
   await page.keyboard.press('Escape');
   const beam = await page.evaluate(async () => {

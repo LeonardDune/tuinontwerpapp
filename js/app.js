@@ -19,7 +19,7 @@ import { openPlantList } from './plantlist.js';
 import { loadEsveld, importEsveld, removeEsveld, ESVELD } from './esveld.js';
 import { loadGroenten } from './groenten.js';
 import { gardenPlants } from './moestuin.js';
-import { CABLES, CONTROLS, lineLength, electraSummary, isElectric } from './electra.js';
+import { CABLES, CONTROLS, SPOTS, lineLength, electraSummary, isElectric, profileCounts, spotList, evenSpots, zoneAt } from './electra.js';
 import { loadNames, applyNames, NLNAMES } from './nlnamen.js';
 import { loadAgm, importAgm, removeAgm, applyAgm, AGM } from './agm.js';
 
@@ -2320,8 +2320,14 @@ class App {
         html += field('watt', 'Vermogen', String(it.watt ?? L.watt), 'W');
         html += `<select data-k="volt" title="Spanning"><option value="230" ${(it.volt ?? L.volt) === 230 ? 'selected' : ''}>230 V</option><option value="12" ${(it.volt ?? L.volt) === 12 ? 'selected' : ''}>12/24 V</option></select>`;
       }
+      if (it.type === 'shape' && CABLES[it.cable]?.profile) {
+        const cnt = profileCounts(it);
+        const nz = (it.zones || []).length;
+        html += `<span class="pinfo" title="Spots in dit profiel">${Object.entries(cnt).filter(([, n]) => n).map(([k, n]) => `${n} ${SPOTS[k].short}`).join(', ') || 'geen spots'}${nz ? ` · ${nz} Casambi-${nz === 1 ? 'deel' : 'delen'}` : ''}</span>`;
+        html += `<button type="button" class="tgl" data-act="profileEdit" title="Zelf bepalen waar welke spot komt, en welk deel van het profiel met Casambi wordt aangestuurd">Profiel indelen…</button>`;
+      }
       if ((it.type === 'stencil' && STENCIL_MAP[it.symbol]?.light?.volt) || (it.type === 'shape' && it.cable === 'ledstrip')) {
-        const opts = it.type === 'shape' ? { '': CONTROLS[''], module: CONTROLS.module } : CONTROLS;
+        const opts = it.type === 'shape' ? { '': CONTROLS[''], module: CONTROLS.module } : CONTROLS; // ledstrip en profiel: met een module
         html += `<select data-k="ctrl" title="Bediening: gewoon, of draadloos met Casambi (app, schakelaars, sensoren, scènes)">${Object.entries(opts).map(([k, v]) => `<option value="${k}" ${(it.ctrl || '') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
       }
       if ((it.type === 'shape' && it.cable) || (it.type === 'stencil' && isElectric(it.symbol))) html += `<button type="button" class="tgl" data-act="electra" title="Kabellengtes, lampen, vermogen en controles van de hele tuin">Elektra-overzicht</button>`;
@@ -2616,11 +2622,112 @@ class App {
     bar.querySelector('[data-act="reshape"]')?.addEventListener('click', () => this.applyProperty('reshape'));
     bar.querySelector('[data-act="clipPlants"]')?.addEventListener('click', () => this.applyProperty('clipPlants'));
     bar.querySelector('[data-act="electra"]')?.addEventListener('click', () => this.openElectra());
+    bar.querySelector('[data-act="profileEdit"]')?.addEventListener('click', () => this.openProfile([...this.selection][0]));
     bar.querySelector('[data-act="elplants"]')?.addEventListener('click', () => this.plantPanel.openElementPlants([...this.selection][0]));
     bar.querySelector('[data-act="openbed"]')?.addEventListener('click', () => {
       if (this.plantPanel.el.hidden) this.plantPanel.open(); else this.plantPanel.render();
     });
     for (const b of bar.querySelectorAll('[data-plan]')) b.addEventListener('click', () => this.planAction(b.dataset.plan));
+  }
+
+  /**
+   * Profiel indelen: een schematische balk (het profiel recht getrokken) waarop je spots plaatst en versleept,
+   * een lijst met per spot de plek en de soort, en de delen die met Casambi worden aangestuurd.
+   */
+  openProfile(id) {
+    const found = this.store.findItem(id);
+    if (!found || !CABLES[found.item.cable]?.profile) return;
+    let dlg = document.getElementById('dlg-profile');
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlg-profile'; document.body.appendChild(dlg); }
+    const item = () => this.store.findItem(id)?.item;
+    const L = lineLength(found.item);
+    const m2 = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+    let addType = 'down';
+    const save = (fn) => {
+      this.store.mutate(() => {
+        const it = item();
+        if (!it) return;
+        it.spots = spotList(it).map((s) => ({ type: s.type, t: s.t, ...(s.side ? { side: s.side } : {}) }));
+        it.zones = it.zones || [];
+        fn(it);
+        it.spots.sort((a, b) => a.t - b.t);
+        if (!it.zones.length) delete it.zones;
+      }, 'profile');
+      draw();
+    };
+    const W = 640, H = 90, PAD = 20;
+    const X = (t) => PAD + (t / L) * (W - 2 * PAD);
+    const T = (x) => Math.max(0, Math.min(L, ((x - PAD) / (W - 2 * PAD)) * L));
+    const draw = () => {
+      const it = item();
+      if (!it) { dlg.close(); return; }
+      const spots = spotList(it);
+      const zones = it.zones || [];
+      const cnt = profileCounts(it);
+      const icon2 = (type) => (type === 'down' ? '●' : type === 'kameleon' ? '◐' : '▼');
+      dlg.innerHTML = `
+        <form method="dialog" class="dlg wide profile">
+          <header><h2>Profiel indelen: ${escapeHtml(CABLES[it.cable].name)} (${m2(L)} m)</h2><button class="x" value="close">${icon('close')}</button></header>
+          <p class="hint">Tik op het profiel om een spot te plaatsen, sleep een spot om hem te verplaatsen. De blauwe stukken worden met Casambi aangestuurd. Links is het begin van het profiel (waar je begon met tekenen).</p>
+          <div class="row"><span>Nieuwe spot:</span><span class="seg">${Object.entries(SPOTS).map(([k, v]) => `<button type="button" data-add="${k}" class="${k === addType ? 'on' : ''}" title="${escapeHtml(v.name)}">${icon2(k)} ${v.short}</button>`).join('')}</span><button type="button" data-act="even" title="De spots op gelijke afstand zetten">Gelijk verdelen</button></div>
+          <svg class="pbar" viewBox="0 0 ${W} ${H}" width="100%">
+            ${zones.map((z, i) => `<rect class="zone" data-z="${i}" x="${X(Math.min(z.from, z.to))}" y="${H / 2 - 16}" width="${Math.max(2, X(Math.max(z.from, z.to)) - X(Math.min(z.from, z.to)))}" height="32" rx="4"></rect>`).join('')}
+            <rect class="rail" x="${PAD}" y="${H / 2 - 5}" width="${W - 2 * PAD}" height="10" rx="3"></rect>
+            ${Array.from({ length: Math.floor(L) + 1 }, (_, m) => `<line class="tick" x1="${X(m)}" x2="${X(m)}" y1="${H / 2 + 8}" y2="${H / 2 + 14}"></line><text class="tl" x="${X(m)}" y="${H - 4}">${m} m</text>`).join('')}
+            ${spots.map((s, i) => `<g class="spot ${s.type}" data-i="${i}" transform="translate(${X(s.t)},${H / 2})"><circle r="9"></circle><text y="4">${icon2(s.type)}</text></g>`).join('')}
+          </svg>
+          <h3>Spots <small>${Object.entries(cnt).filter(([, n]) => n).map(([k, n]) => `${n} ${SPOTS[k].short}`).join(', ') || 'nog geen'}</small></h3>
+          <table class="plist"><tbody>${spots.map((s, i) => `<tr><td>${i + 1}</td><td><input data-st="${i}" inputmode="decimal" value="${m2(s.t)}"> m</td><td><select data-sy="${i}">${Object.entries(SPOTS).map(([k, v]) => `<option value="${k}" ${k === s.type ? 'selected' : ''}>${v.name}</option>`).join('')}</select></td><td>${s.type === 'richt' ? `<select data-ss="${i}"><option value="links" ${(s.side || it.spotSide) !== 'rechts' ? 'selected' : ''}>schijnt links</option><option value="rechts" ${(s.side || it.spotSide) === 'rechts' ? 'selected' : ''}>schijnt rechts</option></select>` : ''}</td><td>${zoneAt(it, s.t) ? '<span class="cas">Casambi</span>' : ''}</td><td><button type="button" class="icon" data-sd="${i}" title="Weghalen">${icon('trash', 16)}</button></td></tr>`).join('')}</tbody></table>
+          <h3>Casambi <small>delen van het profiel met draadloze bediening (één module per deel)</small></h3>
+          <table class="zlist"><tbody>${zones.map((z, i) => `<tr><td>Deel ${i + 1}</td><td>van <input data-zf="${i}" inputmode="decimal" value="${m2(Math.min(z.from, z.to))}"> m</td><td>tot <input data-zt="${i}" inputmode="decimal" value="${m2(Math.max(z.from, z.to))}"> m</td><td>${spots.filter((s) => s.t >= Math.min(z.from, z.to) - 1e-6 && s.t <= Math.max(z.from, z.to) + 1e-6).length} spots</td><td><button type="button" class="icon" data-zd="${i}" title="Weghalen">${icon('trash', 16)}</button></td></tr>`).join('')}</tbody></table>
+          <div class="row"><button type="button" data-act="zoneAll">Hele profiel met Casambi</button><button type="button" data-act="zoneAdd">+ Casambi-deel</button></div>
+          <footer><span class="spacer"></span><button value="close">Klaar</button></footer>
+        </form>`;
+      const num = (v) => parseFloat(String(v).replace(',', '.'));
+      for (const b of dlg.querySelectorAll('[data-add]')) b.addEventListener('click', () => { addType = b.dataset.add; draw(); });
+      dlg.querySelector('[data-act="even"]').addEventListener('click', () => save((x) => { const c = profileCounts(x); x.spots = evenSpots(L, c); }));
+      for (const inp of dlg.querySelectorAll('[data-st]')) inp.addEventListener('change', () => save((x) => { const v = num(inp.value); if (v >= 0) x.spots[+inp.dataset.st].t = Math.min(L, v); }));
+      for (const sel of dlg.querySelectorAll('[data-sy]')) sel.addEventListener('change', () => save((x) => { x.spots[+sel.dataset.sy].type = sel.value; }));
+      for (const sel of dlg.querySelectorAll('[data-ss]')) sel.addEventListener('change', () => save((x) => { x.spots[+sel.dataset.ss].side = sel.value; }));
+      for (const b of dlg.querySelectorAll('[data-sd]')) b.addEventListener('click', () => save((x) => { x.spots.splice(+b.dataset.sd, 1); }));
+      for (const inp of dlg.querySelectorAll('[data-zf]')) inp.addEventListener('change', () => save((x) => { const v = num(inp.value); if (v >= 0) x.zones[+inp.dataset.zf].from = Math.min(L, v); }));
+      for (const inp of dlg.querySelectorAll('[data-zt]')) inp.addEventListener('change', () => save((x) => { const v = num(inp.value); if (v >= 0) x.zones[+inp.dataset.zt].to = Math.min(L, v); }));
+      for (const b of dlg.querySelectorAll('[data-zd]')) b.addEventListener('click', () => save((x) => { x.zones.splice(+b.dataset.zd, 1); }));
+      dlg.querySelector('[data-act="zoneAll"]').addEventListener('click', () => save((x) => { x.zones = [{ from: 0, to: Math.round(L * 100) / 100, ctrl: 'module' }]; }));
+      dlg.querySelector('[data-act="zoneAdd"]').addEventListener('click', () => save((x) => {
+        // het eerste stuk dat nog niet met Casambi wordt aangestuurd, anders de tweede helft
+        const used = x.zones.map((z) => [Math.min(z.from, z.to), Math.max(z.from, z.to)]).sort((a, b) => a[0] - b[0]);
+        let from = 0;
+        for (const [a, b] of used) { if (a - from > 0.3) break; from = Math.max(from, b); }
+        const to = Math.min(L, Math.max(from + 0.5, used.find(([a]) => a > from)?.[0] ?? (used.length ? L : L / 2)));
+        x.zones.push({ from: Math.round(Math.min(from, L - 0.1) * 100) / 100, to: Math.round(to * 100) / 100, ctrl: 'module' });
+      }));
+      // slepen en tikken op de balk
+      const svg = dlg.querySelector('svg.pbar');
+      const toX = (ev) => { const r = svg.getBoundingClientRect(); return ((ev.clientX - r.left) / r.width) * W; };
+      let dragI = null, moved = false;
+      svg.addEventListener('pointerdown', (ev) => {
+        const g = ev.target.closest('g.spot');
+        if (g) { dragI = +g.dataset.i; moved = false; svg.setPointerCapture(ev.pointerId); ev.preventDefault(); }
+      });
+      svg.addEventListener('pointermove', (ev) => {
+        if (dragI == null) return;
+        moved = true;
+        const g = svg.querySelector(`g.spot[data-i="${dragI}"]`);
+        g?.setAttribute('transform', `translate(${Math.max(PAD, Math.min(W - PAD, toX(ev)))},${H / 2})`);
+      });
+      svg.addEventListener('pointerup', (ev) => {
+        if (dragI != null) {
+          const i = dragI; dragI = null;
+          if (moved) { const t = Math.round(T(toX(ev)) * 100) / 100; save((x) => { x.spots[i].t = t; }); }
+          return;
+        }
+        const t = Math.round(T(toX(ev)) * 100) / 100;
+        save((x) => { x.spots.push({ type: addType, t }); });
+      });
+    };
+    draw();
+    dlg.showModal();
   }
 
   /** Elektra-overzicht van de hele tuin: kabels (met reserve), lampen, vermogen, aansluitpunten en controles. */
@@ -2638,7 +2745,7 @@ class App {
         <h3>Lampen</h3>
         ${S.lamps.length ? `<table><thead><tr><th>Lamp</th><th>Aantal</th><th>Spanning</th><th>Vermogen</th></tr></thead><tbody>${S.lamps.map((l) => `<tr><td>${escapeHtml(l.name)}</td><td>${l.n}</td><td>${l.volt ? `${l.volt} V` : 'zonne-energie'}</td><td>${l.n} × ${l.watt} W</td></tr>`).join('')}</tbody></table>` : '<p class="hint">Nog geen lampen (Stencils ▸ Verlichting).</p>'}
         ${S.devices.length ? `<h3>Apparaten</h3><table><thead><tr><th>Apparaat</th><th>Aantal</th><th>Spanning</th><th>Vermogen</th></tr></thead><tbody>${S.devices.map((l) => `<tr><td>${escapeHtml(l.name)}</td><td>${l.n}</td><td>${l.volt} V</td><td>${l.n} × ${l.watt} W</td></tr>`).join('')}</tbody></table>` : ''}
-        ${S.lamps.length || S.devices.length ? `<p class="hint">Totaal: ${S.w230} W op 230 V${S.w12 ? `, ${S.w12} W op 12/24 V` : ''}.</p>` : ''}
+        ${S.lamps.length || S.devices.length ? `<p class="hint">Totaal: ${S.w230} W op 230 V${S.w12 ? `, ${S.w12} W op 12/24 V` : ''}${S.w48 ? `, ${S.w48} W op 48 V (magneetrail)` : ''}.</p>` : ''}
         ${S.casambi.nodes ? `<h3>Casambi</h3><p class="hint">${S.casambi.ready} lamp${S.casambi.ready === 1 ? '' : 'en'} Casambi Ready · modules nodig: ${S.casambi.need[230]} × dimmer 230 V, ${S.casambi.need[12]} × ledsturing 12/24 V (geplaatst: ${S.casambi.have[230] + S.casambi.have[12]}) · ${S.casambi.switches} schakelaar${S.casambi.switches === 1 ? '' : 's'}, ${S.casambi.sensors} sensor${S.casambi.sensors === 1 ? '' : 'en'}${S.casambi.gateway ? ', gateway voor bediening op afstand' : ''}. Bediening en scènes stel je in met de Casambi-app; een hub is niet nodig.</p>` : ''}
         ${S.points.length ? `<h3>Aansluitpunten</h3><ul class="plain">${S.points.map((p) => `<li>${p.n} × ${escapeHtml(p.name)}</li>`).join('')}</ul>` : ''}
         ${S.checks.length ? `<h3>Controle</h3><ul class="checks">${S.checks.map(check).join('')}</ul>` : ''}
@@ -3140,7 +3247,7 @@ class App {
           for (const i of items) if (i.type === 'stencil' && STENCIL_MAP[i.symbol]?.climb && GROW[raw]) i.grow = raw;
           break;
         case 'ctrl':
-          for (const i of items) if ((i.type === 'stencil' && STENCIL_MAP[i.symbol]?.light) || (i.type === 'shape' && i.cable === 'ledstrip')) { if (raw) i.ctrl = raw; else delete i.ctrl; }
+          for (const i of items) if ((i.type === 'stencil' && STENCIL_MAP[i.symbol]?.light) || (i.type === 'shape' && (i.cable === 'ledstrip' || CABLES[i.cable]?.profile))) { if (raw) i.ctrl = raw; else delete i.ctrl; }
           break;
         case 'cableType':
           for (const i of items) if (i.type === 'shape' && i.cable && CABLES[raw]) { i.cable = raw; i.color = CABLES[raw].color; }
