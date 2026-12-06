@@ -10,7 +10,7 @@ import { drawStencil, STENCIL_MAP } from './stencils.js';
 import { getImage } from './assets.js';
 import {
   drawRoleSymbol, rolesMap, layoutPoints, roleDiameter, plantOutline, hitPlant, shapePolygon, monthState, plantCount, isBed, BED_TYPES,
-  roleLayer, layerIndex,
+  roleLayer, layerIndex, seasonalPoints,
 } from './planting.js';
 import { isVegBed, stripsOf, stripLayout, at } from './moestuin.js';
 import { FAMILIES } from './groenten.js';
@@ -213,7 +213,7 @@ function drawBed(g, item, rc) {
     g.save();
     // planten groeien over de rand van het vak heen, tenzij strak binnen de rand gevraagd is
     if (item.clipPlants) g.clip();
-    const pts = byLayer(cachedLayout(item, poly, rc, groups), rc);
+    const pts = seasonalPoints(byLayer(cachedLayout(item, poly, rc, groups), rc), item, rc.month, rc.roles || rolesMap(rc.doc));
     if (view === 'symbolen') for (const p of pts) drawRoleSymbol(g, p.role, p.x, p.y, roleDiameter(p.role) * 0.95, rc.month || null, lw, { alpha: 0.6 });
     else drawImpressions(g, pts, rc, lw);
     g.restore();
@@ -373,7 +373,7 @@ function drawGroup(g, item, rc) {
     const later = (rc.groupsByBed?.[item.bedId] || []);
     const idx = later.indexOf(item);
     const exclude = idx >= 0 ? later.slice(idx + 1).map((q) => shapePolygon(q)) : [];
-    const pts = byLayer(cachedLayout(item, poly, rc, exclude, bedPoly), rc);
+    const pts = seasonalPoints(byLayer(cachedLayout(item, poly, rc, exclude, bedPoly), rc), item, rc.month, rc.roles || rolesMap(rc.doc));
     if (view === 'symbolen') for (const p of pts) drawRoleSymbol(g, p.role, p.x, p.y, roleDiameter(p.role) * 0.95, rc.month || null, lw, { alpha: 0.75 });
     else drawImpressions(g, pts, rc, lw);
     g.restore();

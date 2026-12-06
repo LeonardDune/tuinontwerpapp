@@ -21,12 +21,15 @@ const LEI = g('Malus Pyrus Ficus Vitis Pyracantha Cotoneaster Chaenomeles Cydoni
 // Eetbaar (voor planten zonder Esveld-gegevens)
 // Alleen geslachten waarvan (vrijwel) alle soorten eetbaar zijn; bij gemengde geslachten per soort (laurierkers is giftig!)
 const EDIBLE = g(`Malus Pyrus Ficus Vitis Ribes Rubus Vaccinium Fragaria Corylus Juglans Mespilus Cydonia Actinidia Morus
+  Hyssopus Monarda Malva Althaea Myrrhis Foeniculum Caragana Mahonia Lamium Agastache
   Amelanchier Castanea Olea Thymus Rosmarinus Origanum Mentha Melissa Chamaemelum Levisticum Asparagus Cynara Rheum
   Aronia Hippophae Asimina Diospyros Cornus-mas`);
 const EDIBLE_SPECIES = g(`prunus-avium prunus-cerasus prunus-domestica prunus-persica prunus-armeniaca prunus-dulcis prunus-insititia
   prunus-spinosa allium-schoenoprasum allium-ursinum allium-cepa allium-sativum allium-tuberosum lonicera-caerulea
   elaeagnus-umbellata elaeagnus-multiflora elaeagnus-ebbingei sambucus-nigra rosa-rugosa rosa-canina cornus-mas
-  salvia-officinalis lavandula-angustifolia humulus-lupulus`);
+  salvia-officinalis lavandula-angustifolia humulus-lupulus sanguisorba-minor centaurea-cyanus centranthus-ruber
+  angelica-archangelica silene-vulgaris hemerocallis-fulva viola-cornuta viola-odorata tropaeolum-majus calendula-officinalis
+  borago-officinalis campanula-persicifolia`);
 const BIRDS = g('Sorbus Crataegus Malus Ilex Viburnum Sambucus Cotoneaster Pyracantha Amelanchier Taxus Hedera Prunus Rosa Euonymus Berberis Aronia Cornus Callicarpa');
 const SCENT = g(`Lavandula Nepeta Rosa Lonicera Philadelphus Syringa Jasminum Daphne Sarcococca Hamamelis Wisteria Thymus Salvia
   Agastache Phlox Chimonanthus Lilium Hyacinthus Mentha Rosmarinus Origanum Monarda Perovskia Viburnum Osmanthus Choisya
@@ -76,7 +79,7 @@ export const BED_FUNCTIONS = {
 };
 
 const genusOf = (p) => String(p.lat || '').replace(/^[×x]\s+/, '').split(/\s+/)[0];
-const speciesKey = (p) => String(p.lat || '').toLowerCase().split(/\s+/).slice(0, 2).join('-').replace(/[^a-z-]/g, '');
+const speciesKey = (p) => String(p.lat || '').toLowerCase().split(/\s+/).filter((w) => w !== '×' && w !== 'x').slice(0, 2).join('-').replace(/[^a-z-]/g, '');
 
 let cache = new WeakMap();
 

@@ -6,6 +6,7 @@
 //  - bloei-/zaadvorm: naar Oudolf & Kingsbury (Designing with Plants)
 //  - rol in het vak: structuur, vulling (matrix), accent (o.a. Rainer & West)
 
+import { inGround } from './siergroente.js';
 import { pointInPolygon, polygonArea, bbox, dist } from './geom.js';
 import { PLANTS, roleFromPlant, defaultRole } from './plantdb.js';
 import { gardenPlants } from './moestuin.js';
@@ -242,6 +243,8 @@ export function describeRole(r) {
 
 /** Wat is er in maand m (1..12) van deze bouwsteen te zien? */
 export function monthState(r, m) {
+  // eenjarige groenten staan alleen van zaaien of uitplanten tot het eind van de oogst in de grond
+  if (r.kind === 'groente' && r.plant && !inGround(PLANTS.get(r.plant), m)) return { kind: 'weg', color: null, interest: 0 };
   if (r.bloom?.includes(m)) return { kind: 'bloei', color: r.color, interest: 1 };
   if (r.autumn && r.autumn !== 'geen' && (m === 10 || m === 11)) return { kind: 'herfst', color: AUTUMN[r.autumn].color, interest: 0.8 };
   const winter = m >= 11 || m <= 3;
@@ -466,6 +469,21 @@ export function layoutPoints(poly, mix, roles, seed, exclude = []) {
   return out;
 }
 
+/**
+ * Opvolgers na de oogst (planting.next = [{ after: bouwsteen-id, role: bouwsteen-id }]): in een maand waarin de
+ * groente niet (meer) in de grond staat en de opvolger wel, staat de opvolger op die plekken.
+ */
+export function seasonalPoints(pts, item, month, roles) {
+  const next = item?.planting?.next;
+  if (!month || !next?.length) return pts;
+  const there = (r) => r && (r.kind !== 'groente' || inGround(PLANTS.get(r.plant), month));
+  return pts.map((pt) => {
+    const n = next.find((x) => x.after === pt.role?.id);
+    const nr = n && roles[n.role];
+    return nr && !there(pt.role) && there(nr) ? { ...pt, role: nr } : pt;
+  });
+}
+
 /** Oude naam (V2.1): posities in een vak zonder groepen. */
 export function vakLayout(item, rolesById) {
   return layoutPoints(shapePolygon(item), item.planting?.mix, rolesById, item.id);
@@ -528,15 +546,17 @@ export function roleAreas(doc, bedId = null) {
   const roles = rolesMap(doc);
   const areas = {};
   const add = (id, a) => { if (roles[id] && a > 0) areas[id] = (areas[id] || 0) + a; };
-  const addMix = (mix, A) => {
+  const addMix = (mix, A, next) => {
     const m = cleanMix(mix, roles);
     const tot = m.reduce((s, x) => s + x.w, 0);
     for (const x of m) add(x.role, (A * x.w) / tot);
+    // opvolgers na de oogst: zelfde plek als de groente die ze opvolgen
+    for (const n of next || []) { const x = m.find((q) => q.role === n.after); if (x) add(n.role, (A * x.w) / tot); }
   };
   for (const st of bedStats(doc)) {
     if (bedId && st.bed.id !== bedId) continue;
-    addMix(st.bed.planting?.mix, st.baseArea);
-    for (const g of st.groups) addMix(g.group.planting?.mix, g.area);
+    addMix(st.bed.planting?.mix, st.baseArea, st.bed.planting?.next);
+    for (const g of st.groups) addMix(g.group.planting?.mix, g.area, g.group.planting?.next);
     for (const x of gardenPlants(st.bed, roles)) add(x.role, x.n * ((x.c.crop?.row || 30) / 100) * ((x.c.crop?.inrow || 30) / 100));
   }
   if (!bedId) {
@@ -555,18 +575,24 @@ export function roleAreas(doc, bedId = null) {
 export function plantCounts(doc, bedId = null) {
   const roles = rolesMap(doc);
   const counts = {};
-  const addMix = (mix, A) => {
+  const addMix = (mix, A, next) => {
     const m = cleanMix(mix, roles);
     const tot = m.reduce((s, x) => s + x.w, 0);
     for (const x of m) {
       const sp = roleSpacing(roles[x.role]);
       counts[x.role] = (counts[x.role] || 0) + (A * x.w / tot) / (0.866 * sp * sp);
     }
+    for (const n of next || []) {
+      const x = m.find((q) => q.role === n.after);
+      if (!x || !roles[n.role]) continue;
+      const sp = roleSpacing(roles[n.role]);
+      counts[n.role] = (counts[n.role] || 0) + (A * x.w / tot) / (0.866 * sp * sp);
+    }
   };
   for (const st of bedStats(doc)) {
     if (bedId && st.bed.id !== bedId) continue;
-    addMix(st.bed.planting?.mix, st.baseArea);
-    for (const g of st.groups) addMix(g.group.planting?.mix, g.area);
+    addMix(st.bed.planting?.mix, st.baseArea, st.bed.planting?.next);
+    for (const g of st.groups) addMix(g.group.planting?.mix, g.area, g.group.planting?.next);
     for (const x of gardenPlants(st.bed, roles)) counts[x.role] = (counts[x.role] || 0) + x.n;
   }
   if (!bedId) {

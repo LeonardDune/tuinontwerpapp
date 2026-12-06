@@ -123,6 +123,45 @@ export function bedChecks(doc, bed) {
   return out;
 }
 
+/**
+ * Waar staan de groenten in een vak: per plek (het midden van een groep, of het vak zelf voor de basis) de groenten.
+ * Geeft [{ x, y, veg: [bouwsteen-id] }].
+ */
+export function vegSpots(doc, bed, roles = rolesMap(doc)) {
+  const st = bedStats(doc).find((x) => x.bed.id === bed.id);
+  if (!st) return [];
+  const isVeg = (id) => rolePlant(roles[id] || {}).crop;
+  const spot = (poly, planting) => {
+    const ids = cleanMix(planting?.mix, roles).map((m) => m.role);
+    for (const n of planting?.next || []) if (roles[n.role]) ids.push(n.role);
+    const veg = ids.filter((id) => roles[id] && isVeg(id));
+    const [x, y] = polygonCentroid(poly);
+    return { x, y, veg };
+  };
+  return [spot(shapePolygon(bed), bed.planting), ...st.groups.map((g) => spot(g.poly, g.group.planting))].filter((s) => s.veg.length);
+}
+
+/** Seizoen afsluiten in een gewone border: groenten met hun familie en plek bewaren, eenjarige groenten en opvolgers eruit. */
+export function closeVegSeason(doc, bed, year, roles = rolesMap(doc)) {
+  const spots = [];
+  for (const sp of vegSpots(doc, bed, roles)) {
+    for (const id of sp.veg) {
+      const p = rolePlant(roles[id]);
+      if (!p.crop.perennial) spots.push({ x: Math.round(sp.x * 100) / 100, y: Math.round(sp.y * 100) / 100, fam: p.crop.family, name: p.nl });
+    }
+  }
+  const annual = (id) => { const p = rolePlant(roles[id] || {}); return p.crop && !p.crop.perennial; };
+  const clean = (pl) => {
+    if (!pl) return;
+    pl.mix = (pl.mix || []).filter((m) => !annual(m.role));
+    if (pl.next) { pl.next = pl.next.filter((n) => !annual(n.role) && pl.mix.some((m) => m.role === n.after)); if (!pl.next.length) delete pl.next; }
+  };
+  clean(bed.planting);
+  for (const l of doc.layers) for (const g of l.items) if (g.group && g.bedId === bed.id) clean(g.planting);
+  bed.vegHistory = [...(bed.vegHistory || []), { year, spots }].slice(-4);
+  return spots.length;
+}
+
 /** Afstand tot de rand van een veelhoek. */
 function edgeDist(pt, poly) {
   let d = Infinity;
@@ -181,9 +220,29 @@ export function edibleChecks(doc, bed, roles = rolesMap(doc), ids = null) {
   if (hungry.length && (bed.moisture === 'droog' || dry.length)) {
     out.push({ key: 'g-water', label: 'Groente: water', ok: false, text: `${list(hungry.map(nm))} wil${hungry.length > 1 ? 'len' : 't'} rijke, vochtige grond, ${bed.moisture === 'droog' ? 'maar dit vak is droog' : `maar staa${hungry.length > 1 ? 'n' : 't'} bij droogteminnende planten (${list(dry.map((p) => p.nl))})`}. Geef compost en water, of zet ze bij planten die van vocht houden.` });
   }
-  // het gat na de oogst
-  const gone = veg.filter((id) => plantOf(id).orn?.after === 'weg');
+  // het gat na de oogst (tenzij er een opvolger is gekozen)
+  const st0 = bedStats(doc).find((x) => x.bed.id === bed.id);
+  const nexts = [...(bed.planting?.next || []), ...(st0?.groups || []).flatMap((g) => g.group.planting?.next || [])];
+  const followed = new Set(nexts.map((n) => n.after)), followers = new Set(nexts.map((n) => n.role));
+  // een opvolger sluit het seizoen af: die hoeft zelf geen opvolger meer
+  const gone = veg.filter((id) => plantOf(id).orn?.after === 'weg' && !followed.has(id) && !followers.has(id));
   if (gone.length) out.push({ key: 'g-oogst', label: 'Groente: na de oogst', ok: null, text: `${list(gone.map(nm))}: ${AFTER.weg.name}. ${followUp(plantOf(gone[0]))[0].toUpperCase()}${followUp(plantOf(gone[0])).slice(1)}.` });
+  // lichte wisselteelt: niet weer dezelfde familie op dezelfde plek als vorig seizoen
+  const last = (bed.vegHistory || [])[bed.vegHistory?.length - 1];
+  if (last) {
+    const again = [];
+    for (const sp of vegSpots(doc, bed, roles)) {
+      for (const v of sp.veg) {
+        const p = plantOf(v);
+        if (p.crop.perennial) continue;
+        const hit = last.spots.find((o) => o.fam === p.crop.family && Math.hypot(o.x - sp.x, o.y - sp.y) < 1.2);
+        if (hit) again.push(`${nm(v)} (vorig jaar ${hit.name})`);
+      }
+    }
+    out.push(again.length
+      ? { key: 'g-wissel', label: 'Groente: wisselteelt', ok: false, text: `zelfde familie op dezelfde plek als in ${last.year}: ${list([...new Set(again)])}. Zet ze een eind verderop, of kies een groente uit een andere familie.` }
+      : { key: 'g-wissel', label: 'Groente: wisselteelt', ok: true, text: `geen familie op dezelfde plek als in ${last.year}` });
+  }
   // woekeraars en uitzaaiers
   const spread = veg.filter((id) => plantOf(id).orn?.spreads);
   const seeds = veg.filter((id) => plantOf(id).orn?.seeds);

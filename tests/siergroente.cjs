@@ -90,6 +90,84 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   const first = await page.locator('#dlg-plants .plant').first().innerText();
   assert(/mooi: /.test(first) && /(blijft staan|plukken)/.test(first), `bron "Groenten voor de border" met sierwaarde in de lijst: ${first.split('\n')[0]}`);
   await page.screenshot({ path: path.join(OUT, 'siergroente.png') });
+  await page.keyboard.press('Escape');
+
+  console.log('Fase 2: groenten in dit vak, opvolger, seizoen, oogstkalender');
+  // sla staat in de groep G; in stap 3 staat er een lijst met de groenten en "Opvolger kiezen…"
+  await page.evaluate(() => window.app.plantPanel.render());
+  const sec = page.locator('#plant-panel .edible');
+  assert(await sec.isVisible() && /Sla/.test(await sec.innerText()) && /oogst/.test(await sec.innerText()), 'stap 3: "Groenten in dit vak" met plek en oogstmaanden');
+  const slaIdx = await sec.locator('.vegl li').evaluateAll((lis) => lis.findIndex((li) => /^Sla\b/.test(li.innerText)));
+  await sec.locator(`[data-vnext="${slaIdx}"]`).click();
+  assert(await page.locator('#dlg-plants [data-f="source"]').inputValue() === 'groente', 'opvolger kiezen: de kiezer opent met groenten');
+  await page.fill('#dlg-plants [data-f="q"]', 'andijvie nuance');
+  await page.click('#dlg-plants [data-act="search"]');
+  await page.click('#dlg-plants .plant >> nth=0');
+  const nx = await page.evaluate(async () => {
+    const P = await import('./js/planting.js'); const C = await import('./js/checks.js');
+    const doc = window.app.store.doc; const g = window.app.store.findItem('G').item; const roles = P.rolesMap(doc);
+    const next = g.planting.next?.[0];
+    const sla = roles[next.after], kool = roles[next.role];
+    const pts = [{ x: 0, y: 0, role: sla }];
+    const may = P.seasonalPoints(pts, g, 5, roles)[0].role.label, nov = P.seasonalPoints(pts, g, 11, roles)[0].role.label;
+    const st = { mei: P.monthState(sla, 5).kind, nov: P.monthState(sla, 11).kind, feb: P.monthState(sla, 2).kind };
+    const area = P.roleAreas(doc, 'B')[next.role] > 0;
+    const oogst = C.bedChecks(doc, window.app.store.findItem('B').item).find((x) => x.key === 'g-oogst')?.text || '';
+    return { after: sla.label, next: kool.label, may, nov, st, area, oogst };
+  });
+  assert(nx.after === 'Sla' && /Andijvie/.test(nx.next), `opvolger bewaard: na ${nx.after} komt ${nx.next}`);
+  assert(nx.may === 'Sla' && /Andijvie/.test(nx.nov), 'in mei staat er sla, in november de andijvie op die plek');
+  assert(nx.st.mei !== 'weg' && nx.st.feb === 'weg' && nx.st.nov === 'weg', 'eenjarige groente staat alleen tussen planten en oogst in de grond');
+  assert(nx.area && !/Sla/.test(nx.oogst), `de opvolger telt mee en sla geeft geen "gat na de oogst" meer (${nx.oogst || 'geen melding'})`);
+  // seizoen afsluiten → volgend jaar weer kool op dezelfde plek = melding wisselteelt
+  await page.locator('#plant-panel [data-act="vegseason"]').click();
+  const ws = await page.evaluate(async () => {
+    const C = await import('./js/checks.js'); const P = await import('./js/planting.js'); const D = await import('./js/plantdb.js');
+    const a = window.app; const bed = a.store.findItem('B').item; const g = a.store.findItem('G').item;
+    const left = g.planting.mix.map((m) => P.rolesMap(a.store.doc)[m.role]?.label);
+    const hist = bed.vegHistory?.[0];
+    a.store.mutate((doc) => {
+      const { role, created } = P.roleForPlant(doc.planting.roles, D.plantById('radicchio'));
+      if (created) doc.planting.roles.push(role);
+      a.store.findItem('G').item.planting.mix.push({ role: role.id, w: 50 });
+    }, 'test');
+    const w = C.bedChecks(a.store.doc, a.store.findItem('B').item).find((x) => x.key === 'g-wissel');
+    return { left, hist: hist && { n: hist.spots.length, fams: [...new Set(hist.spots.map((s) => s.fam))] }, next: g.planting.next, w, year: bed.vegYear };
+  });
+  assert(ws.hist && ws.hist.fams.includes('ui') && ws.hist.fams.includes('composiet'), `seizoen bewaard: ${ws.hist?.n} groenten, families ${ws.hist?.fams.join(', ')}`);
+  assert(!ws.left.includes('Sla') && !ws.left.includes('Ui') && !ws.next, `eenjarige groenten en opvolgers zijn weg (over: ${ws.left.join(', ') || 'niets'})`);
+  assert(ws.w?.ok === false && /Radicchio/.test(ws.w.text) && /(Sla|Andijvie)/.test(ws.w.text), `wisselteelt: ${ws.w?.text}`);
+  // oogstkalender van de hele tuin
+  await page.evaluate(() => window.app.plantPanel.render());
+  await page.locator('#plant-panel [data-act="harvestcal"]').click();
+  const cal = await page.locator('#dlg-harvest').innerText();
+  assert(/Oogstkalender van de hele tuin/.test(cal) && /Radicchio/.test(cal) && !/Tomaat/.test(cal), 'oogstkalender van de hele tuin: wat er nu staat (de tomaat van vorig seizoen niet meer)');
+  await page.screenshot({ path: path.join(OUT, 'oogstkalender.png') });
+  await page.keyboard.press('Escape');
+
+  console.log('Eetbare voorbeeldschema\'s');
+  const sch = await page.evaluate(async () => {
+    const B = await import('./js/borders.js'); const D = await import('./js/borderdata.js'); const T = await import('./js/traits.js'); const P = await import('./js/plantdb.js');
+    const ed = D.BORDERS.filter((b) => b.edible);
+    const plans = ed.map((b) => B.borderPlan(b, { area: 10, light: b.light, edible: true }));
+    const allEdible = plans.map((x) => x.items.filter(([id]) => !T.hasTrait(P.plantById(id), 'eetbaar') && P.plantById(id).type !== 'bol').map(([id]) => id));
+    const plain = B.rankBorders({ area: 10, light: 'zon' }).slice(0, 5).some((x) => x.border.edible);
+    const halfshade = B.rankBorders({ area: 10, light: 'half', edible: true }).filter((x) => x.border.edible)[0]?.border.id;
+    return { n: ed.length, full: plans.map((x) => x.items.length), sources: [...new Set(ed.map((b) => b.source))], allEdible, plain, halfshade };
+  });
+  assert(sch.n >= 7 && sch.full.every((k) => k >= 6), `${sch.n} eetbare schema's, elk met minstens 6 soorten (${sch.full.join(', ')})`);
+  assert(sch.sources.some((s) => /RHS/.test(s)) && sch.sources.some((s) => /MergenMetz/.test(s)), `bronnen: ${sch.sources.join('; ')}`);
+  const nonEd = sch.allEdible.flat();
+  assert(nonEd.length <= 2, `vrijwel alles eetbaar (niet eetbaar: ${nonEd.join(', ') || 'niets'})`);
+  assert(!sch.plain, 'in een gewone border staan de eetbare schema\'s niet bovenaan');
+  assert(sch.halfshade === 'app_edimentals_halfschaduw', 'halfschaduw: meerjarige groenten (edimentals) passen het best');
+  await page.click('#plant-panel [data-act="combos"]');
+  await page.locator('#dlg-borders [data-f="bedible"]').selectOption('eetbaar');
+  await page.locator('#dlg-borders [data-f="blight"]').selectOption('');
+  const bl = await page.locator('#dlg-borders .borderlist > li').allInnerTexts();
+  assert(bl.length >= 7 && bl.every((t) => !/Vierseizoenen/.test(t)) && /halfschaduw/.test(bl[0]), `filter "Eetbare schema's": ${bl.length} schema's, voor deze halfschaduwborder eerst: ${bl[0].split('\n')[0]}`);
+  await page.screenshot({ path: path.join(OUT, 'eetbare-schemas.png') });
+  await page.keyboard.press('Escape');
   assert(!errors.length, 'geen JavaScript-fouten' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await b.close();
   console.log('Alle siergroente-tests geslaagd.');

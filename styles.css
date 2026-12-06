@@ -876,6 +876,15 @@ a.esvlink.seed, a.esvlink.rhs { margin-left: 2px; }
 .gcal .zi { background: #d9e6f5; } .gcal .zb { background: #b8d99a; } .gcal .pl { background: #7fae5c; } .gcal .og { background: #e2a93b; }
 .gcal .legend { font-size: 11px; color: var(--muted, #666); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 .gcal .legend i { display: inline-block; width: 12px; height: 10px; margin-right: 3px; vertical-align: -1px; border: 1px solid #ddd; }
+.gcal th.now { color: var(--accent, #2f5d3a); font-weight: 700; }
+#dlg-harvest .gcal { max-height: 65vh; overflow: auto; }
+#dlg-harvest .gcal td:not(:first-child), #dlg-harvest .gcal th:not(:first-child) { width: 6.5%; }
+/* groenten in een gewone border */
+.edible .vegl { list-style: none; margin: 4px 0; padding: 0; font-size: 13px; }
+.edible .vegl li { padding: 4px 0; border-bottom: 1px solid var(--line, #eee5d5); display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
+.edible .vegl small { color: var(--muted, #666); }
+.edible .vafter { margin-left: auto; font-size: 12px; display: inline-flex; gap: 4px; align-items: center; }
+.edible .row.add { display: flex; flex-wrap: wrap; gap: 6px; }
 /* elektra-overzicht */
 .electra table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 8px; }
 .electra th, .electra td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line, #e5e0d5); }

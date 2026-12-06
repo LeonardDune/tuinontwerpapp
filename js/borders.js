@@ -6,8 +6,9 @@ import { latKey, synonym, nameParts } from './esveld.js';
 import { BORDERS, BORDER_ROLES, TENDER } from './borderdata.js';
 import { COMBOS } from './combos.js';
 import { lightFits, siteProblems } from './site.js';
-import { meetsAll } from './traits.js';
+import { meetsAll, hasTrait } from './traits.js';
 import { inScheme } from './planting.js';
+import { borderScore } from './siergroente.js';
 
 export { BORDERS, BORDER_ROLES };
 
@@ -97,7 +98,9 @@ function pickSubstitute(orig, brole, ctx, used, keep) {
   const hc = orig ? heightClass(orig) : null;
   let bestP = null, bestS = -Infinity;
   for (const q of PLANTS.values()) {
-    if (used.has(q.id) || ['boom', 'haag', 'klimmer', 'groente'].includes(q.type) || !keep(q)) continue;
+    if (used.has(q.id) || ['boom', 'haag', 'klimmer'].includes(q.type) || !keep(q)) continue;
+    // eetbaar schema: alleen eetbare vervangers (en dan mogen groenten ook); anders geen groenten
+    if (ctx.edible ? !hasTrait(q, 'eetbaar') : q.type === 'groente') continue;
     // bollen koop je vaak elders: daar geldt de leverancier niet; een bol wordt altijd door een bol vervangen
     if (ctx.source === 'esveld' && !q.esv && brole !== 'bol') continue;
     if (brole === 'bol' ? q.type !== 'bol' : q.type === 'bol') continue;
@@ -115,6 +118,8 @@ function pickSubstitute(orig, brole, ctx, used, keep) {
     }
     if (borderRole(q) === brole) s += 2;
     if (q.esv) s += 0.5;
+    // eetbaar schema: liefst een mooie groente die blijft staan, geen gat na de oogst
+    if (q.type === 'groente') s += borderScore(q) * 0.6 - (q.orn?.after === 'weg' ? 3 : 0);
     if (s > bestS) { bestS = s; bestP = q; }
   }
   return bestP;
@@ -211,15 +216,16 @@ export function borderPlan(border, ctx = {}) {
   const dropped = rows.filter((r) => r.role !== 'bol' && !chosen.includes(r)).map((r) => r.name);
   // 3. passend maken: wat niet op deze plek past (of niet te vinden is) vervangen
   const swaps = [], items = [], notes = [];
+  const sctx = border.edible ? { ...ctx, edible: true } : ctx;
   let kept = 0;
   for (const r of [...chosen, ...bulbs]) {
     let p = r.p;
     const why = p ? siteMisfits(p, ctx, r.tender ? r.name : '') : ['niet in de plantendatabase'];
-    if (p && (used.has(p.id) || why.length || r.how === 'geslacht')) {
-      const alt = substitute(p, r.role, ctx, used);
+    if (p && (used.has(p.id) || why.length || r.how === 'geslacht' || (border.edible && !hasTrait(p, 'eetbaar') && r.how !== 'exact'))) {
+      const alt = substitute(p, r.role, sctx, used);
       if (alt && alt.id !== p.id) { swaps.push([r.name, alt.lat || alt.nl, why[0] || (r.how === 'geslacht' ? 'niet te koop in deze cultivar' : 'dubbel')]); p = alt; } else if (used.has(p.id)) p = null;
     } else if (!p) {
-      const alt = substitute(null, r.role, ctx, used);
+      const alt = substitute(null, r.role, sctx, used);
       if (alt) { swaps.push([r.name, alt.lat || alt.nl, 'niet gevonden']); p = alt; }
     } else kept++;
     if (!p) continue;
@@ -245,7 +251,9 @@ export function borderPlan(border, ctx = {}) {
     const high = items.map(([id]) => plantById(id)).filter((p) => p && p.type !== 'bol' && !fitsBedType(heightClass(p), ctx.btype, p.kind || p.type));
     if (high.length) { score -= high.length * 1.5; notes.push(`${high.length} past niet bij dit type vak`); }
   }
-  if (border.source === 'Tuinontwerp-app') score -= 1; // erkende schema's eerst
+  if (border.source === 'Tuinontwerp-app' || border.own) score -= 1; // erkende schema's eerst
+  // eetbare schema's alleen vooraan als het vak eetbaar moet zijn (of als je ze zoekt)
+  if (border.edible && !ctx.edible && !ctx.require?.includes('eetbaar')) score -= 1.5;
   const atEsveld = items.filter(([id]) => plantById(id)?.esv).length;
   return { border, items, rows, swaps, dropped, score, notes, kept, total, atEsveld };
 }

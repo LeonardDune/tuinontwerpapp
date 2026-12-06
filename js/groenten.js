@@ -39,6 +39,7 @@ const G = [
   ['broccoli', 'Broccoli', 'Brassica oleracea Broccoli Grp', 'kool', 60, 60, 45, 'z', '3-5', '', '5-6', '7-10', '', ['Calabrese', 'Ironman F1', 'Rudolph'], ['selderij', 'ui'], ['aardbei']],
   ['spruitkool', 'Spruitkool', 'Brassica oleracea Brussels Sprouts Grp', 'kool', 90, 70, 60, 'z', '3-4', '', '5-6', '10-2', 'w', ['Groninger', 'Brigitte F1', 'Rubine'], ['selderij', 'ui'], ['aardbei']],
   ['boerenkool', 'Boerenkool', 'Brassica oleracea Curly Kale Grp', 'kool', 70, 60, 50, 'z', '', '4-6', '6-7', '10-3', 'w', ['Westlandse Herfst', 'Lerchenzungen', 'Nero di Toscana', 'Redbor F1'], ['selderij', 'ui'], ['aardbei']],
+  ['daubenton', 'Meerjarige boerenkool', 'Brassica oleracea Ramosa Grp', 'kool', 100, 80, 70, 'zh', '', '', '4-5,9', '1-12', 'mw', ['Daubenton', 'Daubenton Variegata'], ['ui'], ['aardbei']],
   ['wittekool', 'Wittekool', 'Brassica oleracea White Cabbage Grp', 'kool', 40, 60, 50, 'z', '3-4', '5', '5-6', '7-11', '', ['Rivera', 'Langedijker Bewaar'], ['selderij', 'ui'], ['aardbei']],
   ['spitskool', 'Spitskool', 'Brassica oleracea White Cabbage Grp', 'kool', 35, 50, 40, 'z', '2-4', '', '4-5', '6-8', '', ['Duncan F1', 'Express', 'Caraflex F1'], ['selderij', 'sla'], ['aardbei']],
   ['rodekool', 'Rodekool', 'Brassica oleracea Red Cabbage Grp', 'kool', 40, 60, 50, 'z', '3-4', '', '5-6', '8-11', '', ['Rodima', 'Langedijker Bewaar'], ['selderij', 'ui'], ['aardbei']],

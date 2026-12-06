@@ -23,6 +23,7 @@ const O = {
   broccoli: [1, 'blauwgroen blad', 'pluk', 'sh'],
   spruitkool: [2, 'hoge zuil met spruitjes, staat de hele winter', 'pluk', 'sh'],
   boerenkool: [2, 'gekruld blad, staat de hele winter', 'pluk', 'h'],
+  daubenton: [3, 'meerjarige kool: een brede struik die je jaren beplukt', 'pluk', ''],
   wittekool: [1, 'grote blauwgroene kool', 'weg', 'sh'],
   spitskool: [1, 'blauwgroene spitse kool', 'weg', 'sh'],
   rodekool: [2, 'blauwpaarse kool met berijpt blad', 'weg', 'sh'],
@@ -122,6 +123,7 @@ const O = {
 /** Rassen die er anders uitzien dan de soort: sierwaarde, bladkleur, beschrijving, bloei. */
 const CV = {
   boerenkool: { 'Nero di Toscana': [3, 'blauw', 'smal, blazig blauwzwart blad (palmkool)'], 'Redbor F1': [3, 'rood', 'diep paars gekruld blad'] },
+  daubenton: { 'Daubenton Variegata': [3, '', 'wit gerand blad'] },
   spruitkool: { Rubine: [3, 'rood', 'paarsrode spruiten en blad'] },
   rodekool: { _: [2, 'rood'] },
   koolrabi: { 'Azur Star': [2, 'rood', 'paarse knol'] },
@@ -249,4 +251,27 @@ export function deepestPoint(poly, distToEdge, pointIn) {
     }
   }
   return best;
+}
+
+/**
+ * Staat een groente in deze maand in de grond? Van zaaien buiten of uitplanten tot het eind van de oogst.
+ * Meerjarige groenten staan er altijd (in de winter bovengronds weg, dat regelt de bladstand).
+ */
+export function inGround(p, m) {
+  const c = p?.crop;
+  if (!c || c.perennial) return true;
+  const start = c.plant[0] ?? c.sowOut[0] ?? (c.sowIn.length ? (c.sowIn[c.sowIn.length - 1] % 12) + 1 : null);
+  const end = c.harvest[c.harvest.length - 1];
+  if (start == null || end == null) return true;
+  for (let k = start, i = 0; i < 12; k = (k % 12) + 1, i++) {
+    if (k === m) return true;
+    if (k === end) return false;
+  }
+  return true;
+}
+
+/** Laatste oogstmaand (voor de opvolger), of null. */
+export function harvestEnd(p) {
+  const h = p?.crop?.harvest;
+  return h?.length ? h[h.length - 1] : null;
 }

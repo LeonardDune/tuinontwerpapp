@@ -5,7 +5,7 @@
 import {
   HEIGHTS, HABITS, FORMS, ROLES, FOLIAGE, AUTUMN, WINTER, MONTHS, MONTH_NAMES,
   schemePalette, inScheme, describeRole, drawRoleSymbol, roleDiameter, yearRound, hexToHsl, monthState,
-  isBed, isGroup, BED_TYPES, shapePolygon, roleForPlant, bedPlan, plantCount, rolesMap, bedScheme, SCHEMES,
+  isBed, isGroup, BED_TYPES, shapePolygon, roleForPlant, bedPlan, plantCount, rolesMap, bedScheme, SCHEMES, roleAreas,
 } from './planting.js';
 import {
   wishOrder, wishText, wishHex, wishCandidates, wishScore, normalizeWish, wishControlsHtml, bindWishControls, isWish,
@@ -14,12 +14,12 @@ import { PLANT_TYPES, searchPlants, plantById, fitsBedType, roleFromPlant, color
 import { rankBorders, BORDER_ROLES } from './borders.js';
 import { ELEMENT_KINDS, elementKind, elementCounts, climbLookFor, fruitLook } from './elplants.js';
 import { cropText } from './groenten.js';
-import { ornText } from './siergroente.js';
+import { ornText, AFTER, followUp } from './siergroente.js';
 import { isVegBed, gardenOf, stripsOf, stripLayout, gardenChecks, rotationAdvice, newSeason, calendar, TEELT, monthsText } from './moestuin.js';
 import { AGM } from './agm.js';
 import { ESVELD, esveldLinkHtml, roleEsveldLinkHtml, extraLinksHtml } from './esveld.js';
-import { TRAITS, REQUIREMENTS, BED_FUNCTIONS, plantTraits, meetsAll } from './traits.js';
-import { bedChecks, STRUCTURE_LEVELS, MAINTENANCE, rolePlant } from './checks.js';
+import { TRAITS, REQUIREMENTS, BED_FUNCTIONS, plantTraits, meetsAll, hasTrait } from './traits.js';
+import { bedChecks, STRUCTURE_LEVELS, MAINTENANCE, rolePlant, closeVegSeason } from './checks.js';
 import { drawPlant } from './plantdraw.js';
 import { drawStencil, STENCIL_MAP } from './stencils.js';
 import { checkPlanting, compose, lightFromHours, LIGHTS, MOISTURES } from './composer.js';
@@ -536,7 +536,7 @@ export class PlantPanel {
           const h = prev?.[st.i];
           return `<li data-strip="${st.i}"><div class="ghead"><b>Bed ${st.i + 1}</b> <small>${m1(st.len)} × ${m1(st.w)} m${a?.now.length ? ` · ${esc(a.now.join(', ').toLowerCase())}` : ''}${h?.names?.length ? ` · vorig jaar: ${esc(h.names.join(', '))}` : ''}</small><button type="button" class="small" data-gadd="${st.i}">+ Gewas</button></div><ul class="gcrops"></ul></li>`;
         }).join('')}</ol>
-        <div class="row add"><button type="button" data-act="gseason" title="Bewaar wat er dit jaar staat en begin aan het volgende seizoen (meerjarige gewassen blijven staan)">Nieuw seizoen (${G.year + 1}) beginnen…</button></div>
+        <div class="row add"><button type="button" data-act="gseason" title="Bewaar wat er dit jaar staat en begin aan het volgende seizoen (meerjarige gewassen blijven staan)">Nieuw seizoen (${G.year + 1}) beginnen…</button><button type="button" data-act="harvestcal">Oogstkalender van de hele tuin</button></div>
         ${adv.some((a) => a.next) ? `<p class="hint">Wisselteelt voor ${G.year + 1}: ${adv.filter((a) => a.next).map((a) => `bed ${a.i + 1} → ${esc(a.next.toLowerCase())}`).join(' · ')}.</p>` : ''}
       </section>
       <section class="control">
@@ -548,6 +548,131 @@ export class PlantPanel {
         <table><thead><tr><th></th>${MN.map((m) => `<th>${m}</th>`).join('')}</tr></thead><tbody>${cal.map((x) => `<tr><td>${esc(x.name)}</td>${MN.map((_, i) => `<td class="${cell(x.crop, i + 1)}"></td>`).join('')}</tr>`).join('')}</tbody></table>
         <p class="legend"><i class="zi"></i>voorzaaien (binnen) <i class="zb"></i>zaaien buiten <i class="pl"></i>uitplanten <i class="og"></i>oogsten</p>
       </section>` : ''}`;
+  }
+
+  /** Groenten in een gewone border (en de opvolgers na de oogst): [{ id, holder, role, p, next }]. */
+  vegInBed(bed) {
+    const roles = rolesMap(this.doc);
+    const out = [];
+    const take = (holder, where) => {
+      for (const m of holder.planting?.mix || []) {
+        const r = roles[m.role];
+        const p = r && plantById(r.plant);
+        if (!p?.crop || out.some((x) => x.role.id === r.id && x.holder === holder)) continue;
+        const n = (holder.planting?.next || []).find((x) => x.after === r.id);
+        out.push({ holder, where, role: r, p, next: n && roles[n.role] });
+      }
+    };
+    take(bed, 'basis');
+    let k = 0;
+    for (const l of this.doc.layers) for (const g of l.items) if (isGroup(g) && g.bedId === bed.id) { k++; take(g, g.wish ? `vakje ${k}` : `groep ${k}`); }
+    return out;
+  }
+
+  /** Stap 3 van een gewone border met groenten: plek, seizoen, opvolger na de oogst, seizoen afsluiten, oogstkalender. */
+  edibleHtml(bed) {
+    const veg = this.vegInBed(bed);
+    const year = bed.vegYear || new Date().getFullYear();
+    const hist = (bed.vegHistory || [])[bed.vegHistory?.length - 1];
+    if (!veg.length && !hist) return '';
+    const mt = (ms) => monthsText(ms);
+    return `<section class="bedsec edible">
+      <h3>Groenten in dit vak <small>seizoen ${year}</small></h3>
+      <ul class="vegl">${veg.map((x, i) => {
+        const c = x.p.crop, o = x.p.orn;
+        const season = c.perennial ? 'meerjarig' : `in de grond ${mt([...new Set([...(c.plant.length ? c.plant : c.sowOut), ...c.harvest])].sort((a, b) => a - b)) || ''}, oogst ${mt(c.harvest)}`;
+        const after = o?.after === 'weg'
+          ? (x.next ? `daarna: <b>${esc(x.next.label || x.next.code)}</b> <button type="button" class="sm" data-vnextdel="${i}" title="Opvolger weghalen">${icon('close', 14)}</button>` : `<button type="button" class="sm" data-vnext="${i}" title="${esc(followUp(x.p))}">Opvolger kiezen…</button>`)
+          : (o ? esc(AFTER[o.after].name) : '');
+        return `<li><b>${esc(x.role.label || x.role.code)}</b> <small>${esc(x.where)} · ${esc(season)}</small> <span class="vafter">${after}</span></li>`;
+      }).join('')}</ul>
+      <p class="hint">Een opvolger komt na de oogst op dezelfde plek. Kies boven de maand (feb, mei, aug, nov) om te zien wat er dan staat.${hist ? ` Vorig seizoen (${hist.year}) bewaard voor de wisselteelt.` : ''}</p>
+      <div class="row add"><button type="button" data-act="vegseason" title="Bewaar welke groentefamilies waar stonden (voor de wisselteelt) en haal de eenjarige groenten weg">Seizoen ${year} afsluiten…</button><button type="button" data-act="harvestcal">Oogstkalender van de hele tuin</button></div>
+    </section>`;
+  }
+
+  bindEdible(el, bed) {
+    el.querySelector('[data-act="harvestcal"]')?.addEventListener('click', () => this.openHarvestCalendar());
+    const veg = this.vegInBed(bed);
+    const holderOf = (x) => this.app.store.findItem(x.holder.id)?.item;
+    for (const b of el.querySelectorAll('[data-vnext]')) {
+      const x = veg[Number(b.dataset.vnext)];
+      b.addEventListener('click', () => this.openPicker({
+        title: `Na de oogst van ${x.role.label || x.role.code}`, btype: null, light: bed.light || null, site: bed, source: 'groente',
+        onPick: (pl) => {
+          this.ensure();
+          this.app.store.mutate((doc) => {
+            const h = holderOf(x);
+            if (!h) return;
+            const { role, created } = roleForPlant(doc.planting.roles, pl);
+            if (created) doc.planting.roles.push(role);
+            h.planting = h.planting || { mix: [] };
+            h.planting.next = [...(h.planting.next || []).filter((n) => n.after !== x.role.id), { after: x.role.id, role: role.id }];
+          }, 'veg-next');
+        },
+      }));
+    }
+    for (const b of el.querySelectorAll('[data-vnextdel]')) {
+      const x = veg[Number(b.dataset.vnextdel)];
+      b.addEventListener('click', () => this.app.store.mutate(() => {
+        const h = holderOf(x);
+        if (!h?.planting?.next) return;
+        h.planting.next = h.planting.next.filter((n) => n.after !== x.role.id);
+        if (!h.planting.next.length) delete h.planting.next;
+      }, 'veg-next'));
+    }
+    el.querySelector('[data-act="vegseason"]')?.addEventListener('click', () => {
+      const year = bed.vegYear || new Date().getFullYear();
+      if (!confirm(`Seizoen ${year} afsluiten? De app onthoudt welke groentefamilies waar stonden (zodat je volgend jaar niet dezelfde familie op dezelfde plek zet) en haalt de eenjarige groenten en opvolgers uit dit vak. Meerjarige groenten blijven staan.`)) return;
+      let n = 0;
+      this.app.store.mutate((doc) => {
+        const b2 = this.app.store.findItem(bed.id)?.item;
+        if (!b2) return;
+        n = closeVegSeason(doc, b2, year);
+        b2.vegYear = year + 1;
+      }, 'veg-season');
+      this.app.toast(`Seizoen ${year} bewaard (${n} groente${n === 1 ? '' : 'n'}). Op naar ${year + 1}.`);
+    });
+  }
+
+  /** Oogstkalender van de hele tuin: alle groenten (zaaien, planten, oogsten) en fruit (oogst), op volgorde van de oogst. */
+  harvestRows() {
+    const roles = rolesMap(this.doc);
+    const ids = new Set(Object.keys(roleAreas(this.doc)));
+    for (const l of this.doc.layers) for (const it of l.items) {
+      for (const x of it.plants || []) ids.add(x.role);
+      for (const k of ['vines', 'fruits', 'herbs']) for (const x of it[k] || []) if (x.role) ids.add(x.role);
+    }
+    const rows = new Map();
+    for (const id of ids) {
+      const p = roles[id] && plantById(roles[id].plant);
+      if (!p || rows.has(p.id)) continue;
+      if (p.crop) rows.set(p.id, { name: p.nl, sowIn: p.crop.sowIn, sowOut: p.crop.sowOut, plant: p.crop.plant, harvest: p.crop.harvest });
+      else if (hasTrait(p, 'eetbaar')) {
+        const f = fruitLook(p);
+        if (f?.fruit && ['boom', 'heester', 'klimmer', 'bodem'].includes(p.type)) rows.set(p.id, { name: p.nl, sowIn: [], sowOut: [], plant: [], harvest: f.fruitMonths });
+      }
+    }
+    const first = (r) => (r.harvest.length ? ((r.harvest[0] + 9) % 12) : 99); // vanaf maart
+    return [...rows.values()].sort((a, b) => first(a) - first(b) || a.name.localeCompare(b.name, 'nl'));
+  }
+
+  openHarvestCalendar() {
+    let dlg = document.getElementById('dlg-harvest');
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlg-harvest'; document.body.appendChild(dlg); }
+    const rows = this.harvestRows();
+    const MN = ['j', 'f', 'm', 'a', 'm', 'j', 'j', 'a', 's', 'o', 'n', 'd'];
+    const cell = (c, m) => (c.harvest.includes(m) ? 'og' : c.plant.includes(m) ? 'pl' : c.sowOut.includes(m) ? 'zb' : c.sowIn.includes(m) ? 'zi' : '');
+    const now = new Date().getMonth() + 1;
+    const ripe = rows.filter((r) => r.harvest.includes(now)).map((r) => r.name);
+    dlg.innerHTML = `<form method="dialog" class="dlg wide">
+      <header><h2>Oogstkalender van de hele tuin</h2><button class="x" value="close">${icon('close')}</button></header>
+      ${rows.length ? `<p class="hint">${rows.length} eetba${rows.length === 1 ? "ar gewas" : "re gewassen"} in moestuin, borders, potten en elementen. ${ripe.length ? `Nu te oogsten: ${esc(ripe.slice(0, 8).join(', '))}${ripe.length > 8 ? ' en meer' : ''}.` : ''}</p>
+      <section class="gcal"><table><thead><tr><th></th>${MN.map((m, i) => `<th${i + 1 === now ? ' class="now"' : ''}>${m}</th>`).join('')}</tr></thead><tbody>${rows.map((x) => `<tr><td>${esc(x.name)}</td>${MN.map((_, i) => `<td class="${cell(x, i + 1)}"></td>`).join('')}</tr>`).join('')}</tbody></table>
+      <p class="legend"><i class="zi"></i>voorzaaien (binnen) <i class="zb"></i>zaaien buiten <i class="pl"></i>uitplanten <i class="og"></i>oogsten</p></section>` : '<p class="hint">Nog geen groenten of fruit in het ontwerp.</p>'}
+      <footer><span class="spacer"></span><button value="close">Sluiten</button></footer>
+    </form>`;
+    dlg.showModal();
   }
 
   bindGarden(el, bed) {
@@ -618,6 +743,7 @@ export class PlantPanel {
       }));
     }
     this.fillChecks($('.gchecks', el), gardenChecks(bed, roles));
+    el.querySelector('[data-act="harvestcal"]')?.addEventListener('click', () => this.openHarvestCalendar());
     el.querySelector('[data-act="gseason"]')?.addEventListener('click', () => {
       if (!confirm(`Seizoen ${G.year} afsluiten? Wat er nu in de bedden staat wordt bewaard voor de wisselteelt; de bedden worden leeggemaakt voor ${G.year + 1} (meerjarige gewassen blijven staan).`)) return;
       mut((Gm, b) => newSeason(b, roles));
@@ -911,6 +1037,7 @@ export class PlantPanel {
         <div class="year"></div>
         <div class="advice">${!yr.total ? '<p>Nog geen planten in dit vak.</p>' : low.length ? `<p>Weinig te zien in <b>${low.map((m) => MONTHS[m.m - 1]).join(', ')}</b>.${low.some((m) => m.m <= 3 || m.m >= 11) ? ' Denk aan wintergroen, planten met een mooi silhouet of zaaddozen, of vroege bloeiers.' : ' Voeg een plant toe die dan bloeit.'}</p>` : '<p>Het hele jaar iets te zien.</p>'}</div>
       </section>
+      ${step === 3 && !isVegBed(bed) ? this.edibleHtml(bed) : ''}
       <div class="row add plist"><button type="button" data-act="plantlist" title="Planten van dit vak met aantallen, standplaats, bloei, leverancier en prijs; als PDF of voor Excel">Plantenlijst van ${name}</button></div>
       ${step < 3 ? `<div class="row next"><button type="button" class="primary" data-step="${step + 1}">Verder: ${step === 1 ? '2 Invullen' : '3 Verfijnen'} ›</button></div>` : ''}`;
 
@@ -935,6 +1062,7 @@ export class PlantPanel {
     }
     this.renderBed(el, bed, step);
     if (step === 3 && isVegBed(bed)) this.bindGarden(el, bed);
+    if (step === 3 && !isVegBed(bed)) this.bindEdible(el, bed);
 
     // gebeurtenissen
     el.querySelector('[data-act="close"]').addEventListener('click', () => this.close());
@@ -1319,6 +1447,7 @@ export class PlantPanel {
     const area = Math.abs(polygonArea(shapePolygon(bed)));
     const ctx = { ...this.bedCtx(bed), area, btype: bed.btype || null };
     const all = rankBorders(ctx);
+    let allEdible = null;
     const how = { exact: '', cultivar: '', soort: 'andere cultivar', geslacht: 'vervangen' };
     const sources = [...new Set(all.map((x) => x.border.source.split(',')[0]))];
     const areaTxt = area < 10 ? area.toFixed(1).replace('.', ',') : Math.round(area);
@@ -1326,7 +1455,7 @@ export class PlantPanel {
       <form method="dialog" class="dlg wide picker borders">
         <header><h2>Voorbeeldschema's voor ${esc(bed.name || 'dit vak')}</h2><button class="x" value="close">${icon('close')}</button></header>
         <p class="hint">Erkende beplantingen van ${esc(sources.filter((x) => x !== 'Tuinontwerp-app').slice(0, 6).join(', '))}. Elk schema is geschaald naar dit vak (${areaTxt} m²): kleiner vak, minder soorten. Wat hier niet past (zon, grond, ligging, winterhardheid) of niet te koop is${ESVELD.loaded ? ' bij Esveld' : ''}, is vervangen door een plant die erop lijkt. Het best passende staat bovenaan.</p>
-        <div class="searchrow"><input type="search" data-f="bq" placeholder="Zoek op naam, kleur, plant of bron"><select data-f="blight"><option value="">Alle standplaatsen</option><option value="fit" selected>Past bij dit vak</option></select></div>
+        <div class="searchrow"><input type="search" data-f="bq" placeholder="Zoek op naam, kleur, plant of bron"><select data-f="blight"><option value="">Alle standplaatsen</option><option value="fit" selected>Past bij dit vak</option></select><select data-f="bedible"><option value="">Alle schema's</option><option value="eetbaar" ${bed.require?.includes('eetbaar') ? 'selected' : ''}>Eetbare schema's</option></select></div>
         <ul class="borderlist"></ul>
         <footer><span class="spacer"></span><button value="close">Annuleren</button></footer>
       </form>`;
@@ -1335,7 +1464,9 @@ export class PlantPanel {
       const q = $('[data-f="bq"]', dlg).value.trim().toLowerCase();
       const onlyFit = $('[data-f="blight"]', dlg).value === 'fit';
       ul.innerHTML = '';
-      const list = all.filter((x) => (!onlyFit || x.score >= 4) && (!q || `${x.border.name} ${x.border.source} ${x.border.colours || ''} ${x.rows.map((r) => `${r.name} ${r.final?.nl || ''}`).join(' ')}`.toLowerCase().includes(q)));
+      const onlyEdible = $('[data-f="bedible"]', dlg).value === 'eetbaar';
+      if (onlyEdible && !allEdible) allEdible = rankBorders({ ...ctx, edible: true }).filter((x) => x.border.edible);
+      const list = (onlyEdible ? allEdible : all).filter((x) => (!onlyFit || x.score >= 4) && (!q || `${x.border.name} ${x.border.source} ${x.border.colours || ''} ${x.rows.map((r) => `${r.name} ${r.final?.nl || ''}`).join(' ')}`.toLowerCase().includes(q)));
       if (!list.length) ul.innerHTML = `<li class="hint">Geen schema's gevonden${onlyFit ? '. Kies "Alle standplaatsen" om ook minder passende te zien.' : '.'}</li>`;
       for (const x of list) {
         const b = x.border;
@@ -1360,6 +1491,7 @@ export class PlantPanel {
     };
     $('[data-f="bq"]', dlg).addEventListener('input', draw);
     $('[data-f="blight"]', dlg).addEventListener('change', draw);
+    $('[data-f="bedible"]', dlg).addEventListener('change', draw);
     dlg.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.preventDefault(); });
     draw();
     dlg.showModal();
@@ -1368,11 +1500,11 @@ export class PlantPanel {
   // ---------------------------------------------------------------- plant kiezen
 
   /** Venster met de plantendatabase: zoeken en filteren, met wat past bij het vak bovenaan. */
-  openPicker({ title, btype = null, light = null, moisture = null, height = '', color = '', traits = [], site = null, prefer = null, types = null, typesName = '', onPick }) {
+  openPicker({ title, btype = null, light = null, moisture = null, height = '', color = '', traits = [], site = null, prefer = null, types = null, typesName = '', source = null, onPick }) {
     let dlg = document.getElementById('dlg-plants');
     if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlg-plants'; document.body.appendChild(dlg); }
     const opt = (o, cur, empty) => `<option value="">${empty}</option>` + Object.entries(o).map(([k, v]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${v}</option>`).join('');
-    const f = { q: '', type: '', height: height || '', light: light || '', soil: moisture || '', color: color || '', month: '', native: false, bees: false, evergreen: false, onlyFit: !!btype, btype, source: btype === 'moestuin' ? 'groente' : this.app.plantSource() || '', agm: false, traits: [...traits], prefer: prefer || this.usedPlantIds(), types: types ? [...types] : null };
+    const f = { q: '', type: '', height: height || '', light: light || '', soil: moisture || '', color: color || '', month: '', native: false, bees: false, evergreen: false, onlyFit: !!btype, btype, source: source || (btype === 'moestuin' ? 'groente' : this.app.plantSource() || ''), agm: false, traits: [...traits], prefer: prefer || this.usedPlantIds(), types: types ? [...types] : null };
     // een precieze kleur (uit een kleurencombinatie) zoeken als kleurnaam
     if (/^#[0-9a-f]{6}$/i.test(f.color)) f.color = colorFamily(f.color) || '';
     const esvOn = ESVELD.loaded;
