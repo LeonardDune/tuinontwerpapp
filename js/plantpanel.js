@@ -14,6 +14,7 @@ import { PLANT_TYPES, searchPlants, plantById, fitsBedType, roleFromPlant, color
 import { rankBorders, BORDER_ROLES } from './borders.js';
 import { ELEMENT_KINDS, elementKind, elementCounts, climbLookFor, fruitLook } from './elplants.js';
 import { cropText } from './groenten.js';
+import { ornText } from './siergroente.js';
 import { isVegBed, gardenOf, stripsOf, stripLayout, gardenChecks, rotationAdvice, newSeason, calendar, TEELT, monthsText } from './moestuin.js';
 import { AGM } from './agm.js';
 import { ESVELD, esveldLinkHtml, roleEsveldLinkHtml, extraLinksHtml } from './esveld.js';
@@ -1380,7 +1381,7 @@ export class PlantPanel {
         <header><h2>${esc(title)}</h2><button class="x" value="close">${icon('close')}</button></header>
         <div class="searchrow"><input type="search" data-f="q" placeholder="Naam of cultivar, bijv. salvia caradonna" autocomplete="off" enterkeyhint="search"><button type="button" class="primary" data-act="search">${icon('search', 18)} Zoek</button></div>
         <div class="filters">
-          <select data-f="source" title="Uit welke bron">${esvOn ? `<option value="esveld" ${f.source === 'esveld' ? 'selected' : ''}>Esveld (${ESVELD.count.toLocaleString('nl-NL')} cultivars)</option>` : ''}<option value="" ${f.source === '' ? 'selected' : ''}>Alle planten</option><option value="eigen">Alleen de basislijst</option><option value="groente" ${f.source === 'groente' ? 'selected' : ''}>Groenten (moestuin)</option></select>
+          <select data-f="source" title="Uit welke bron">${esvOn ? `<option value="esveld" ${f.source === 'esveld' ? 'selected' : ''}>Esveld (${ESVELD.count.toLocaleString('nl-NL')} cultivars)</option>` : ''}<option value="" ${f.source === '' ? 'selected' : ''}>Alle planten</option><option value="eigen">Alleen de basislijst</option><option value="groente" ${f.source === 'groente' ? 'selected' : ''}>Groenten (moestuin)</option><option value="siergroente" ${f.source === 'siergroente' ? 'selected' : ''}>Groenten voor de border</option></select>
           <select data-f="type">${opt(PLANT_TYPES, '', 'Alle soorten')}</select>
           <select data-f="height">${opt(Object.fromEntries(Object.entries(HEIGHTS).map(([k, v]) => [k, `${v.name} (${v.range})`])), f.height, 'Elke hoogte')}</select>
           <select data-f="light">${opt({ zon: 'Zon', halfzon: 'Halfzon', half: 'Halfschaduw', schaduw: 'Schaduw' }, f.light, 'Elke standplaats')}</select>
@@ -1398,7 +1399,7 @@ export class PlantPanel {
         <footer><span class="spacer"></span><button value="close">Annuleren</button></footer>
       </form>`;
     const list = $('.plantlist', dlg);
-    const FILTER_NAMES = { q: 'zoekwoord', type: 'soort', height: 'hoogte', light: 'standplaats', soil: 'grond', color: 'bloeikleur', month: 'bloeitijd', onlyFit: 'past bij het vak', get source() { return { groente: 'alleen groenten', eigen: 'alleen de basislijst' }[f.source] || 'alleen Esveld'; } };
+    const FILTER_NAMES = { q: 'zoekwoord', type: 'soort', height: 'hoogte', light: 'standplaats', soil: 'grond', color: 'bloeikleur', month: 'bloeitijd', onlyFit: 'past bij het vak', get source() { return { groente: 'alleen groenten', siergroente: 'groenten voor de border', eigen: 'alleen de basislijst' }[f.source] || 'alleen Esveld'; } };
     // bediening en de balk met actieve filters laten zien wat er nu geldt
     const sync = () => {
       for (const inp of dlg.querySelectorAll('[data-f]')) {
@@ -1461,7 +1462,7 @@ export class PlantPanel {
         const sun = p.light.map((l) => ({ zon: '☀', half: '◐', schaduw: '●' }[l])).join('');
         const e = p.esv;
         const size = (cm) => (cm >= 300 ? `${String(Math.round(cm / 10) / 10).replace('.', ',')} m` : `${cm} cm`);
-        t.innerHTML = `<b>${esc(p.nl)}</b> <i>${esc(p.lat)}</i><small>${PLANT_TYPES[p.type]} · ${size(p.h)} hoog, ${size(p.w)} breed · <span title="Standplaats">${sun}</span> · ${p.crop ? cropText(p) : `bloei ${bloomText(p)}`}${e?.perM2 ? ` · ${String(e.perM2).replace('.', ',')}/m²` : ''}${tags.length ? ' · ' + tags.join(', ') : ''}${fits ? '' : ` · <em>past niet bij ${esc(BED_TYPES[btype].label.toLowerCase())}</em>`}${site ? siteProblems(p, site).map((x) => ` · <em>${esc(x)}</em>`).join('') : ''}</small>${e ? `<small class="esv">Esveld${e.price != null ? ` · vanaf ${e.price.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}` : ''}${e.sizes.length ? ` · ${esc(e.sizes.slice(0, 3).join(', '))}` : ''}${e.hard ? ` · ${esc(e.hard)}` : ''} · <a href="${e.url}" target="_blank" rel="noopener">bekijk ↗</a></small>` : p.esvSearch ? `<small class="esv">Esveld heeft ${p.esvSearch.n} cultivar${p.esvSearch.n > 1 ? 's' : ''} van deze ${p.esvSearch.what} · <a href="${p.esvSearch.url}" target="_blank" rel="noopener">aanbod ↗</a></small>` : ''}${extraLinksHtml(p) ? `<small class="esv">${extraLinksHtml(p)}</small>` : ''}`;
+        t.innerHTML = `<b>${esc(p.nl)}</b> <i>${esc(p.lat)}</i><small>${PLANT_TYPES[p.type]} · ${size(p.h)} hoog, ${size(p.w)} breed · <span title="Standplaats">${sun}</span> · ${p.crop ? cropText(p) + (btype !== 'moestuin' && p.orn ? ` · <span class="orn">${esc(ornText(p))}</span>` : '') : `bloei ${bloomText(p)}`}${e?.perM2 ? ` · ${String(e.perM2).replace('.', ',')}/m²` : ''}${tags.length ? ' · ' + tags.join(', ') : ''}${fits ? '' : ` · <em>past niet bij ${esc(BED_TYPES[btype].label.toLowerCase())}</em>`}${site ? siteProblems(p, site).map((x) => ` · <em>${esc(x)}</em>`).join('') : ''}</small>${e ? `<small class="esv">Esveld${e.price != null ? ` · vanaf ${e.price.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}` : ''}${e.sizes.length ? ` · ${esc(e.sizes.slice(0, 3).join(', '))}` : ''}${e.hard ? ` · ${esc(e.hard)}` : ''} · <a href="${e.url}" target="_blank" rel="noopener">bekijk ↗</a></small>` : p.esvSearch ? `<small class="esv">Esveld heeft ${p.esvSearch.n} cultivar${p.esvSearch.n > 1 ? 's' : ''} van deze ${p.esvSearch.what} · <a href="${p.esvSearch.url}" target="_blank" rel="noopener">aanbod ↗</a></small>` : ''}${extraLinksHtml(p) ? `<small class="esv">${extraLinksHtml(p)}</small>` : ''}`;
         t.querySelector('a')?.addEventListener('click', (ev) => ev.stopPropagation());
         li.appendChild(t);
         const sw = document.createElement('i');

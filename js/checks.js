@@ -3,8 +3,10 @@
 
 import { plantById } from './plantdb.js';
 import { plantTraits, TRAITS, BED_FUNCTIONS } from './traits.js';
-import { monthState, roleAreas, rolesMap, HEIGHTS, HABITS, FORMS, isBed, shapePolygon } from './planting.js';
-import { polygonArea } from './geom.js';
+import { monthState, roleAreas, rolesMap, HEIGHTS, HABITS, FORMS, isBed, shapePolygon, bedStats, cleanMix } from './planting.js';
+import { polygonArea, polygonCentroid, distToSegment, pointInPolygon } from './geom.js';
+import { lightFits } from './site.js';
+import { lookalikes, followUp, deepestPoint, AFTER } from './siergroente.js';
 import { clash, toneName } from './colour.js';
 
 export const MOMENTS = [
@@ -111,11 +113,90 @@ export function bedChecks(doc, bed) {
     const off = ids.filter((id) => !bed.require.every((k) => plantTraits(rolePlant(roles[id])).has(k))).map((id) => nameOf(roles[id]));
     out.push({ key: 'eisen', label: 'Eisen', ok: !off.length, text: off.length ? `voldoet niet (${bed.require.map((k) => TRAITS[k].short).join(', ')}): ${off.join(', ')}` : `alles is ${bed.require.map((k) => TRAITS[k].short).join(', ')}` });
   }
+  // groenten tussen de sierplanten
+  if (bed.btype !== 'moestuin') out.push(...edibleChecks(doc, bed, roles, ids));
   // onderhoud
   if (aims.maintenance === 'laag') {
     const work = ids.filter((id) => { const p = rolePlant(roles[id]); return p.facts?.k?.includes('woek') || /matig|niet|subtrop/.test(p.esv?.hard || ''); }).map((id) => nameOf(roles[id]));
     out.push({ key: 'onderhoud', label: 'Onderhoud', ok: !work.length, text: work.length ? `geeft werk (woekert of kwetsbaar in de winter): ${work.join(', ')}` : 'geen woekeraars of kwetsbare planten' });
   }
+  return out;
+}
+
+/** Afstand tot de rand van een veelhoek. */
+function edgeDist(pt, poly) {
+  let d = Infinity;
+  for (let i = 0; i < poly.length; i++) d = Math.min(d, distToSegment(pt, poly[i], poly[(i + 1) % poly.length]));
+  return d;
+}
+
+/** Hoe ver van de rand je moet reiken om te oogsten (m), voor een plant in de basis of in een groep. */
+const REACH = 0.6;
+
+/**
+ * Groenten in een gewone border (foodscaping): zon, bereikbaarheid, droogteminnende buren, het gat na de oogst,
+ * woekeraars, slakken en giftige sierplanten die op een groente lijken. Geeft alleen iets als er groenten in staan.
+ */
+export function edibleChecks(doc, bed, roles = rolesMap(doc), ids = null) {
+  ids = ids || Object.keys(roleAreas(doc, bed.id)).filter((id) => roles[id]);
+  const plantOf = (id) => rolePlant(roles[id]);
+  const veg = ids.filter((id) => plantOf(id).type === 'groente' && plantOf(id).crop);
+  if (!veg.length) return [];
+  const others = ids.filter((id) => !veg.includes(id)).map(plantOf);
+  const nm = (id) => nameOf(roles[id]);
+  const list = (a) => a.slice(0, 3).join(', ') + (a.length > 3 ? ` en nog ${a.length - 3}` : '');
+  const out = [];
+  // zon
+  const dark = veg.filter((id) => !lightFits(plantOf(id).light, bed.light));
+  const halfsun = bed.light === 'halfzon' ? veg.filter((id) => !dark.includes(id) && plantOf(id).light.length === 1 && plantOf(id).light[0] === 'zon') : [];
+  out.push(dark.length
+    ? { key: 'g-zon', label: 'Groente: zon', ok: false, text: `te weinig zon voor ${list(dark.map(nm))}; de meeste groenten willen minstens 6 uur zon` }
+    : halfsun.length
+      ? { key: 'g-zon', label: 'Groente: zon', ok: null, text: `${list(halfsun.map(nm))} doen het beter met minstens 6 uur zon; zet ze op het zonnigste stuk` }
+      : { key: 'g-zon', label: 'Groente: zon', ok: bed.light ? true : null, text: bed.light ? 'genoeg zon' : 'geef de standplaats van het vak op: groenten willen zon' });
+  // bereikbaar om te oogsten (vanaf de rand of een pad)
+  const st = bedStats(doc).find((x) => x.bed.id === bed.id);
+  if (st) {
+    const poly = shapePolygon(bed);
+    const far = [];
+    const baseMix = cleanMix(bed.planting?.mix, roles).map((m) => m.role);
+    const baseVeg = veg.filter((id) => baseMix.includes(id));
+    if (baseVeg.length) {
+      const deep = deepestPoint(poly, (pt) => edgeDist(pt, poly), pointInPolygon);
+      if (deep > REACH) far.push(`${list(baseVeg.map(nm))} (tot ${deep.toFixed(1).replace('.', ',')} m van de rand)`);
+    }
+    for (const g of st.groups) {
+      const gm = cleanMix(g.group.planting?.mix, roles).map((m) => m.role).filter((id) => veg.includes(id));
+      if (!gm.length) continue;
+      const d = edgeDist(polygonCentroid(g.poly), poly);
+      if (d > REACH) far.push(`${list(gm.map(nm))} (${d.toFixed(1).replace('.', ',')} m van de rand)`);
+    }
+    out.push(far.length
+      ? { key: 'g-rand', label: 'Groente: oogsten', ok: false, text: `lastig te bereiken: ${far.slice(0, 2).join('; ')}. Zet groenten vooraan of leg stapstenen in de border.` }
+      : { key: 'g-rand', label: 'Groente: oogsten', ok: true, text: 'alle groenten zijn vanaf de rand te oogsten' });
+  }
+  // voeding en water: niet tussen droogteminnende planten
+  const hungry = veg.filter((id) => plantOf(id).orn?.hungry);
+  const dry = others.filter((p) => p.soil?.length && p.soil.every((x) => x === 'droog'));
+  if (hungry.length && (bed.moisture === 'droog' || dry.length)) {
+    out.push({ key: 'g-water', label: 'Groente: water', ok: false, text: `${list(hungry.map(nm))} wil${hungry.length > 1 ? 'len' : 't'} rijke, vochtige grond, ${bed.moisture === 'droog' ? 'maar dit vak is droog' : `maar staa${hungry.length > 1 ? 'n' : 't'} bij droogteminnende planten (${list(dry.map((p) => p.nl))})`}. Geef compost en water, of zet ze bij planten die van vocht houden.` });
+  }
+  // het gat na de oogst
+  const gone = veg.filter((id) => plantOf(id).orn?.after === 'weg');
+  if (gone.length) out.push({ key: 'g-oogst', label: 'Groente: na de oogst', ok: null, text: `${list(gone.map(nm))}: ${AFTER.weg.name}. ${followUp(plantOf(gone[0]))[0].toUpperCase()}${followUp(plantOf(gone[0])).slice(1)}.` });
+  // woekeraars en uitzaaiers
+  const spread = veg.filter((id) => plantOf(id).orn?.spreads);
+  const seeds = veg.filter((id) => plantOf(id).orn?.seeds);
+  if (spread.length || seeds.length) out.push({ key: 'g-woeker', label: 'Groente: ruimte', ok: null, text: [spread.length ? `${list(spread.map(nm))} neem${spread.length > 1 ? 'en' : 't'} veel ruimte in; geef ruimte of leid omhoog` : '', seeds.length ? `${list(seeds.map(nm))} zaai${seeds.length > 1 ? 'en' : 't'} zich uit; wied de zaailingen of laat ze staan` : ''].filter(Boolean).join('. ') });
+  // slakken
+  const slugs = veg.filter((id) => plantOf(id).orn?.slugs);
+  if (slugs.length) out.push({ key: 'g-slak', label: 'Groente: slakken', ok: null, text: `slakken zijn dol op ${list(slugs.map(nm))}; plant ze niet te jong uit en houd de grond eromheen open` });
+  // giftige sierplanten die op een groente lijken
+  const toxic = [];
+  for (const id of veg) for (const x of lookalikes(plantOf(id), others)) toxic.push(`${x.plant.nl} naast ${nm(id)}: ${x.why}`);
+  out.push(toxic.length
+    ? { key: 'g-gif', label: 'Groente: verwisselen', ok: false, text: `${toxic.slice(0, 2).join('; ')}. Zet ze niet naast elkaar.` }
+    : { key: 'g-gif', label: 'Groente: verwisselen', ok: true, text: 'geen giftige sierplanten die op een groente in dit vak lijken' });
   return out;
 }
 

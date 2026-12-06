@@ -9,6 +9,7 @@
 //   r = klimt of ranken (steun nodig), w = blijft in de winter staan, d = diep wortelend.
 
 import { addPlants } from './plantdb.js';
+import { ornFor } from './siergroente.js';
 
 /** Plantenfamilies, met de groep voor wisselteelt (vier vakken). */
 export const FAMILIES = {
@@ -92,11 +93,13 @@ const G = [
   ['lenteui', 'Lente-ui', 'Allium fistulosum', 'ui', 40, 20, 3, 'zh', '', '3-8', '', '5-11', '', ['Parade', 'White Lisbon', 'Ishikura'], ['wortel', 'sla'], ['erwt', 'stamboon']],
   ['prei', 'Prei', 'Allium porrum', 'ui', 60, 40, 15, 'z', '2-4', '4', '5-7', '9-3', 'w', ['Blauwgroene Winter', 'Herfstreuzen', 'Bandit', 'Hilari'], ['wortel', 'selderij', 'aardbei'], ['stamboon', 'erwt', 'tuinboon']],
   ['knoflook', 'Knoflook', 'Allium sativum', 'ui', 60, 30, 15, 'z', '', '10-11,2-3', '10-11,2-3', '6-8', '', ['Thermidrome', 'Messidrome', 'Sprint'], ['aardbei', 'tomaat', 'wortel', 'biet'], ['stamboon', 'erwt', 'tuinboon']],
+  ['daslook', 'Daslook', 'Allium ursinum', 'ui', 30, 25, 15, 'h', '', '', '3-4,9', '3-5', 'm', [], [], []],
   ['bieslook_g', 'Bieslook', 'Allium schoenoprasum', 'ui', 30, 25, 25, 'zh', '3', '4-5', '5', '4-10', 'm', ['Fijn', 'Middelfijn'], ['wortel', 'aardbei', 'tomaat'], ['stamboon', 'erwt']],
   // ---- amarantenfamilie (biet, spinazie)
   ['biet', 'Kroot', 'Beta vulgaris Conditiva Grp', 'biet', 30, 30, 10, 'zh', '3', '4-7', '', '6-11', '', ['Boltardy', 'Detroit 2', 'Chioggia', 'Burpee\'s Golden', 'Cylindra'], ['ui', 'sla', 'kool', 'stamboon'], ['spinazie']],
   ['snijbiet', 'Snijbiet', 'Beta vulgaris Cicla Grp', 'biet', 50, 40, 30, 'zh', '3-4', '4-7', '5', '6-11', '', ['Bright Lights', 'Lucullus', 'Fordhook Giant', 'Rhubarb Chard'], ['ui', 'kool', 'sla'], ['spinazie']],
   ['spinazie', 'Spinazie', 'Spinacia oleracea', 'biet', 25, 20, 5, 'zh', '', '3-5,8-9', '', '4-6,9-11', '', ['Matador', 'Securo', 'Butterflay', 'Winterreuzen'], ['aardbei', 'radijs', 'tuinboon', 'kool'], ['biet', 'snijbiet']],
+  ['brave_hendrik', 'Brave hendrik', 'Blitum bonus-henricus', 'biet', 50, 40, 30, 'zh', '', '4', '4-5', '4-8', 'm', [], [], []],
   ['amsoi', 'Tuinmelde', 'Atriplex hortensis', 'biet', 150, 40, 30, 'zh', '', '4-6', '', '6-8', '', ['Rode tuinmelde'], [], []],
   // ---- composieten
   ['sla', 'Sla', 'Lactuca sativa', 'composiet', 25, 30, 30, 'zh', '2-4', '3-8', '4-8', '5-10', '', ['Meikoningin (kropsla)', 'Lollo Rossa', 'Little Gem', 'Roodborst (eikenbladsla)', 'Ijsberg Saladin', 'Romeinse Parris Island'], ['wortel', 'radijs', 'ui', 'kool', 'aardbei'], ['peterselie']],
@@ -107,6 +110,7 @@ const G = [
   ['schorseneer', 'Schorseneer', 'Scorzonera hispanica', 'composiet', 60, 30, 8, 'z', '', '3-5', '', '10-3', 'wd', ['Hoffmanns Schwarze Pfahl', 'Duplex'], ['wortel', 'ui'], []],
   ['aardpeer', 'Aardpeer', 'Helianthus tuberosus', 'composiet', 250, 70, 40, 'zh', '', '3-4', '3-4', '10-3', 'mw', ['Topinambour', 'Fuseau'], [], ['tomaat']],
   ['artisjok', 'Artisjok', 'Cynara cardunculus Scolymus Grp', 'composiet', 150, 100, 100, 'z', '2-3', '', '5', '7-9', 'mv', ['Green Globe', 'Violetto di Romagna'], [], []],
+  ['kardoen', 'Kardoen', 'Cynara cardunculus', 'composiet', 200, 120, 100, 'z', '3-4', '', '5', '9-11', 'mv', [], [], []],
   ['zonnebloem_g', 'Zonnebloem', 'Helianthus annuus', 'composiet', 200, 60, 40, 'z', '4', '5', '5', '9', '', ['Titan', 'Russian Giant'], ['komkommer', 'mais'], ['aardappel']],
   // ---- overige
   ['mais', 'Suikermais', 'Zea mays (sweet corn)', 'overig', 200, 60, 30, 'z', '4-5', '5-6', '5-6', '8-9', 'v', ['Golden Bantam', 'Incredible F1', 'Swift F1'], ['stokboon', 'pompoen', 'komkommer'], ['tomaat', 'selderij']],
@@ -163,7 +167,7 @@ function toPlant(r, cv = null) {
     type: 'groente', src: 'groente',
     h, w: Math.max(inrow, Math.min(row, 120)),
     habit: flags.includes('r') ? 'rechtop' : h > 100 ? 'rechtop' : 'kussen',
-    form: 'blad', color: F.color, bloom: [], foliage: 'groen', autumn: 'geen', winter: flags.includes('w') || flags.includes('m') ? 'groen' : 'weg',
+    form: 'blad', color: F.color, bloom: [], foliage: 'groen', autumn: 'geen', winter: flags.includes('w') || id === 'aardbei' ? 'groen' : 'weg', // meerjarige groenten sterven bovengronds af
     light: LIGHT[light] || ['zon'], soil: ['normaal'],
     edible: true,
     crop: {
@@ -174,6 +178,13 @@ function toPlant(r, cv = null) {
     },
     seedUrl: seedLink(cv ? `${nl} ${cv}` : nl),
   };
+  // sierwaarde: als tuinplant tussen de vaste planten (bladkleur, bloei, wat er na de oogst overblijft)
+  const o = ornFor(id, cv);
+  if (o) {
+    p.orn = o;
+    if (o.foliage) p.foliage = o.foliage;
+    if (o.bloom) { p.bloom = o.bloom.months; p.color = o.bloom.color; p.form = fam === 'scherm' ? 'scherm' : fam === 'composiet' ? 'schijf' : 'knop'; }
+  }
   return p;
 }
 

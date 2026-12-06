@@ -158,8 +158,12 @@ export function wishCandidates(wish, ctx = {}) {
 export function wishScore(p, wish, ctx = {}) {
   const w = normalizeWish(wish);
   const want = HEIGHT_ORDER.indexOf(w.height);
-  if (p.type === 'groente' && ctx.site?.btype !== 'moestuin' && !ctx.require?.includes('eetbaar')) return { ok: false, key: 'layer', why: 'groente (hoort in een moestuinvak)' };
-  if (plantLayer(p) !== w.layer) return { ok: false, key: 'layer', why: `geen ${PYRAMID.find((l) => l.key === w.layer)?.wish.toLowerCase()}` };
+  // groenten alleen in een moestuinvak, of als het vakje of het vak eetbaar moet zijn (dan als vaste plant of kruid)
+  const edibleWish = w.fn === 'eetbaar' || ctx.require?.includes('eetbaar');
+  const veg = p.type === 'groente';
+  if (veg && ctx.site?.btype !== 'moestuin' && !edibleWish) return { ok: false, key: 'layer', why: 'groente (hoort in een moestuinvak)' };
+  if (veg && edibleWish && (w.layer === 'vaste' || w.layer === 'bollen')) { /* past als vaste plant en als kruid */ }
+  else if (plantLayer(p) !== w.layer) return { ok: false, key: 'layer', why: `geen ${PYRAMID.find((l) => l.key === w.layer)?.wish.toLowerCase()}` };
   if (ctx.require?.length && !meetsAll(p, ctx.require)) return { ok: false, key: 'require', why: `niet ${ctx.require.filter((k) => !plantTraits(p).has(k)).map((k) => TRAITS[k].short).join(', ')}` };
   const hc = HEIGHT_ORDER.indexOf(heightClass(p));
   const dh = Math.abs(hc - want);
@@ -199,6 +203,13 @@ export function wishScore(p, wish, ctx = {}) {
     if (tr.has('wintergroen') || p.type === 'heester') score += 0.5;
   }
   if (ctx.scheme && ctx.scheme.type && ctx.scheme.type !== 'vrij' && p.bloom.length && p.form !== 'blad' && !inScheme(p.color, ctx.scheme)) { score -= 1; bad.push('buiten kleurenschema'); }
+  // groente in de border: mooi blad of bloei telt, en liefst geen leeg plekje na de oogst
+  if (veg && p.orn && ctx.site?.btype !== 'moestuin') {
+    score += (p.orn.score - 1) * 0.8;
+    if (p.orn.score >= 2 && p.orn.what) good.push(p.orn.what);
+    if (p.orn.after === 'weg') { score -= 2; bad.push('na de oogst is het plekje leeg'); }
+    else if (p.orn.after === 'staan') score += 1;
+  }
   if (ctx.used?.has(p.id)) {
     // al gekozen in het ontwerp: voorrang als de plant verder goed past
     score += bad.length ? 1 : 4;

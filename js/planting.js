@@ -433,7 +433,7 @@ export function roleSpacing(r) {
   return Math.max(0.15, roleDiameter(r) * 0.85);
 }
 
-function cleanMix(mix, roles) {
+export function cleanMix(mix, roles) {
   return (mix || []).filter((m) => roles[m.role] && m.w > 0);
 }
 

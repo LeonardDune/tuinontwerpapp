@@ -7,6 +7,7 @@
 // light (zon, half, schaduw), soil (droog, normaal, vochtig), foliage, autumn, winter, en vlaggen:
 // native (inheems), bees (goed voor bijen en vlinders), evergreen, stencil (bijbehorend stencil), climb (klimplantsoort).
 
+import { borderScore } from './siergroente.js';
 import { meetsAll, hasTrait } from './traits.js';
 import { lightFits } from './site.js';
 
@@ -448,7 +449,8 @@ export function searchPlants(f = {}) {
     if (f.bees && !p.bees) continue;
     if (f.evergreen && !p.evergreen) continue;
     if (f.source === 'esveld' && !p.esv) continue;
-    if (f.source === 'groente' && p.src !== 'groente') continue;
+    if ((f.source === 'groente' || f.source === 'siergroente') && p.src !== 'groente') continue;
+    if (f.source === 'siergroente' && borderScore(p) < 3) continue;
     if (f.agm && !p.agm) continue;
     if (f.traits?.length && !meetsAll(p, f.traits)) continue;
     if (f.source === 'eigen' && (p.src === 'esveld' || p.src === 'groente')) continue;
@@ -458,6 +460,8 @@ export function searchPlants(f = {}) {
   }
   // planten die al in het ontwerp staan (f.prefer) eerst
   const pref = (p) => (f.prefer?.has(p.id) ? 1 : 0);
-  out.sort((a, b) => (b.fits - a.fits) || pref(b.p) - pref(a.p) || a.p.nl.localeCompare(b.p.nl, 'nl'));
+  // groenten voor de border: de mooiste en die geen gat achterlaten eerst
+  const orn = f.source === 'siergroente' || (f.source === 'groente' && f.btype && f.btype !== 'moestuin') ? (p) => borderScore(p) : () => 0;
+  out.sort((a, b) => (b.fits - a.fits) || pref(b.p) - pref(a.p) || orn(b.p) - orn(a.p) || a.p.nl.localeCompare(b.p.nl, 'nl'));
   return out;
 }
