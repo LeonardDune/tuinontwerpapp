@@ -3,7 +3,8 @@
 
 import { plantById } from './plantdb.js';
 import { plantTraits, TRAITS, BED_FUNCTIONS } from './traits.js';
-import { monthState, roleAreas, rolesMap, HEIGHTS, HABITS, FORMS, isBed, shapePolygon, bedStats, cleanMix } from './planting.js';
+import { monthState, roleAreas, rolesMap, HEIGHTS, HABITS, FORMS, isBed, shapePolygon, bedStats, cleanMix, plantCounts } from './planting.js';
+import { plantHarvest, smallGroups, monthSpan } from './oogst.js';
 import { polygonArea, polygonCentroid, distToSegment, pointInPolygon } from './geom.js';
 import { lightFits } from './site.js';
 import { lookalikes, followUp, deepestPoint, AFTER } from './siergroente.js';
@@ -115,6 +116,8 @@ export function bedChecks(doc, bed) {
   }
   // groenten tussen de sierplanten
   if (bed.btype !== 'moestuin') out.push(...edibleChecks(doc, bed, roles, ids));
+  // oogst van vaste eetbare planten
+  if (bed.btype !== 'moestuin') out.push(...harvestChecks(doc, bed, roles, ids));
   // onderhoud
   if (aims.maintenance === 'laag') {
     const work = ids.filter((id) => { const p = rolePlant(roles[id]); return p.facts?.k?.includes('woek') || /matig|niet|subtrop/.test(p.esv?.hard || ''); }).map((id) => nameOf(roles[id]));
@@ -256,6 +259,37 @@ export function edibleChecks(doc, bed, roles = rolesMap(doc), ids = null) {
   out.push(toxic.length
     ? { key: 'g-gif', label: 'Groente: verwisselen', ok: false, text: `${toxic.slice(0, 2).join('; ')}. Zet ze niet naast elkaar.` }
     : { key: 'g-gif', label: 'Groente: verwisselen', ok: true, text: 'geen giftige sierplanten die op een groente in dit vak lijken' });
+  return out;
+}
+
+/**
+ * Oogst uit een eetbaar vak (MergenMetz, De Eetbare Siertuin): genoeg planten per soort voor een maaltijd,
+ * in welke maanden er iets te oogsten is, en waar je op moet letten. Alleen voor een vak dat eten moet geven
+ * (eis eetbaar, functie voedsel, groenten erin) of met minstens drie vaste eetbare planten.
+ */
+export function harvestChecks(doc, bed, roles = rolesMap(doc), ids = null) {
+  ids = ids || Object.keys(roleAreas(doc, bed.id)).filter((id) => roles[id]);
+  const plantOf = (id) => rolePlant(roles[id]);
+  const eat = ids.map((id) => ({ id, p: plantOf(id) })).map((x) => ({ ...x, h: plantHarvest(x.p) })).filter((x) => x.h);
+  const veg = ids.map(plantOf).filter((p) => p.crop);
+  const food = bed.require?.includes('eetbaar') || bed.aims?.functions?.includes('voedsel') || veg.length > 0;
+  if (!eat.length || (!food && eat.length < 3)) return [];
+  const nm = (id) => nameOf(roles[id]);
+  const list = (a) => a.slice(0, 3).join(', ') + (a.length > 3 ? ` en nog ${a.length - 3}` : '');
+  const out = [];
+  // groot genoeg voor een maaltijd
+  const counts = plantCounts(doc, bed.id);
+  const small = smallGroups(eat.map((x) => ({ name: nm(x.id), n: counts[x.id] || 0, h: x.h })));
+  out.push(small.length
+    ? { key: 'o-maaltijd', label: 'Oogst: genoeg voor een maaltijd', ok: false, text: `te weinig planten voor één oogst: ${list(small.map((x) => `${x.name} (${x.n} van ${x.meal})`))}. Maak die groepen groter en neem liever minder soorten.` }
+    : { key: 'o-maaltijd', label: 'Oogst: genoeg voor een maaltijd', ok: true, text: 'van elke eetbare soort staan genoeg planten voor een maaltijd' });
+  // oogstmaanden van het hele vak (vaste planten en groenten)
+  const months = new Set([...eat.flatMap((x) => x.h.months), ...veg.flatMap((p) => p.crop.harvest || [])]);
+  const gap = [3, 4, 5, 6, 7, 8, 9, 10].filter((m) => !months.has(m));
+  out.push({ key: 'o-seizoen', label: 'Oogst: seizoen', ok: gap.length ? null : true, text: `iets te oogsten in ${monthSpan([...months])}${gap.length ? `; niets in ${monthSpan(gap)}` : ''}` });
+  // waar je op moet letten
+  const warn = eat.filter((x) => x.h.warn).map((x) => `${nm(x.id)}: ${x.h.warn}`);
+  if (warn.length) out.push({ key: 'o-let', label: 'Oogst: let op', ok: null, text: warn.slice(0, 3).join('. ') + (warn.length > 3 ? ` (en nog ${warn.length - 3})` : '') });
   return out;
 }
 
