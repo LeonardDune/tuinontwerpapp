@@ -5,7 +5,7 @@
 import {
   HEIGHTS, HABITS, FORMS, ROLES, FOLIAGE, AUTUMN, WINTER, MONTHS, MONTH_NAMES,
   schemePalette, inScheme, describeRole, drawRoleSymbol, roleDiameter, yearRound, hexToHsl, monthState,
-  isBed, isGroup, BED_TYPES, shapePolygon, roleForPlant, bedPlan, plantCount, rolesMap, bedScheme, SCHEMES, roleAreas,
+  isBed, isGroup, BED_TYPES, shapePolygon, roleForPlant, bedPlan, plantCount, rolesMap, bedScheme, SCHEMES, roleAreas, plantCounts,
 } from './planting.js';
 import {
   wishOrder, wishText, wishHex, wishCandidates, wishScore, normalizeWish, wishControlsHtml, bindWishControls, isWish,
@@ -15,6 +15,7 @@ import { rankBorders, BORDER_ROLES } from './borders.js';
 import { ELEMENT_KINDS, elementKind, elementCounts, climbLookFor, fruitLook } from './elplants.js';
 import { cropText } from './groenten.js';
 import { ornText, AFTER, followUp } from './siergroente.js';
+import { plantHarvest, harvestText, partsText } from './oogst.js';
 import { isVegBed, gardenOf, stripsOf, stripLayout, gardenChecks, rotationAdvice, newSeason, calendar, TEELT, monthsText } from './moestuin.js';
 import { AGM } from './agm.js';
 import { ESVELD, esveldLinkHtml, roleEsveldLinkHtml, extraLinksHtml } from './esveld.js';
@@ -545,7 +546,7 @@ export class PlantPanel {
       </section>
       ${cal.length ? `<section class="gcal">
         <h3>Zaai- en oogstkalender</h3>
-        <table><thead><tr><th></th>${MN.map((m) => `<th>${m}</th>`).join('')}</tr></thead><tbody>${cal.map((x) => `<tr><td>${esc(x.name)}</td>${MN.map((_, i) => `<td class="${cell(x.crop, i + 1)}"></td>`).join('')}</tr>`).join('')}</tbody></table>
+        <table><thead><tr><th></th>${MN.map((m) => `<th>${m}</th>`).join('')}</tr></thead><tbody>${cal.map((x) => `<tr><td>${esc(x.name)}${x.parts ? ` <small>${esc(x.parts)}</small>` : ''}</td>${MN.map((_, i) => `<td class="${cell(x.crop, i + 1)}"></td>`).join('')}</tr>`).join('')}</tbody></table>
         <p class="legend"><i class="zi"></i>voorzaaien (binnen) <i class="zb"></i>zaaien buiten <i class="pl"></i>uitplanten <i class="og"></i>oogsten</p>
       </section>` : ''}`;
   }
@@ -571,12 +572,37 @@ export class PlantPanel {
 
   /** Stap 3 van een gewone border met groenten: plek, seizoen, opvolger na de oogst, seizoen afsluiten, oogstkalender. */
   edibleHtml(bed) {
+    const veg = this.vegHtml(bed);
+    return veg + this.harvestHtml(bed, !veg);
+  }
+
+  /** Vaste eetbare planten in een vak: wat je oogst, wanneer, en of de groep groot genoeg is voor een maaltijd. */
+  harvestHtml(bed, calButton = true) {
+    const roles = rolesMap(this.doc);
+    const counts = plantCounts(this.doc, bed.id);
+    const rows = Object.keys(roleAreas(this.doc, bed.id)).map((id) => roles[id]).filter(Boolean)
+      .map((r) => ({ r, p: plantById(r.plant) })).map((x) => ({ ...x, h: plantHarvest(x.p) })).filter((x) => x.h);
+    if (!rows.length) return '';
+    return `<section class="bedsec edible harvest">
+      <h3>Oogsten uit dit vak <small>vaste planten</small></h3>
+      <ul class="vegl">${rows.map((x) => {
+        const n = counts[x.r.id] || 0, short = x.h.meal > 1 && n < x.h.meal;
+        const use = x.h.parts.map((q) => q.use).filter(Boolean)[0];
+        return `<li><b>${esc(x.r.label || x.r.code)}</b> <small>${esc(harvestText(x.h).replace(/^oogst: /, ''))}${use ? ` · ${esc(use)}` : ''}</small> <span class="vafter${short ? ' short' : ''}" title="Planten voor één oogst voor 2 tot 4 personen">${n} plant${n === 1 ? '' : 'en'}${x.h.meal > 1 ? `, ${x.h.meal} voor een maaltijd` : ''}</span>${x.h.warn ? `<small class="warn">${esc(x.h.warn)}</small>` : ''}</li>`;
+      }).join('')}</ul>
+      <p class="hint">Liever grote groepen van een paar goede soorten dan veel losse planten: van een paar blaadjes maak je geen maaltijd (MergenMetz).</p>
+      ${calButton ? '<div class="row add"><button type="button" data-act="harvestcal">Oogstkalender van de hele tuin</button></div>' : ''}
+    </section>`;
+  }
+
+  /** Groenten in een gewone border: plek, seizoen, opvolger na de oogst, seizoen afsluiten. */
+  vegHtml(bed) {
     const veg = this.vegInBed(bed);
     const year = bed.vegYear || new Date().getFullYear();
     const hist = (bed.vegHistory || [])[bed.vegHistory?.length - 1];
     if (!veg.length && !hist) return '';
     const mt = (ms) => monthsText(ms);
-    return `<section class="bedsec edible">
+    return `<section class="bedsec edible veg">
       <h3>Groenten in dit vak <small>seizoen ${year}</small></h3>
       <ul class="vegl">${veg.map((x, i) => {
         const c = x.p.crop, o = x.p.orn;
@@ -592,7 +618,7 @@ export class PlantPanel {
   }
 
   bindEdible(el, bed) {
-    el.querySelector('[data-act="harvestcal"]')?.addEventListener('click', () => this.openHarvestCalendar());
+    for (const b of el.querySelectorAll('[data-act="harvestcal"]')) b.addEventListener('click', () => this.openHarvestCalendar());
     const veg = this.vegInBed(bed);
     const holderOf = (x) => this.app.store.findItem(x.holder.id)?.item;
     for (const b of el.querySelectorAll('[data-vnext]')) {
@@ -649,8 +675,9 @@ export class PlantPanel {
       if (!p || rows.has(p.id)) continue;
       if (p.crop) rows.set(p.id, { name: p.nl, sowIn: p.crop.sowIn, sowOut: p.crop.sowOut, plant: p.crop.plant, harvest: p.crop.harvest });
       else if (hasTrait(p, 'eetbaar')) {
-        const f = fruitLook(p);
-        if (f?.fruit && ['boom', 'heester', 'klimmer', 'bodem'].includes(p.type)) rows.set(p.id, { name: p.nl, sowIn: [], sowOut: [], plant: [], harvest: f.fruitMonths });
+        // vaste eetbare planten: kruiden, eetbare bloemen, struiken, fruit (met wat je ervan oogst)
+        const h = plantHarvest(p);
+        if (h) rows.set(p.id, { name: p.nl, parts: partsText(h), sowIn: [], sowOut: [], plant: [], harvest: h.months });
       }
     }
     const first = (r) => (r.harvest.length ? ((r.harvest[0] + 9) % 12) : 99); // vanaf maart
@@ -667,8 +694,8 @@ export class PlantPanel {
     const ripe = rows.filter((r) => r.harvest.includes(now)).map((r) => r.name);
     dlg.innerHTML = `<form method="dialog" class="dlg wide">
       <header><h2>Oogstkalender van de hele tuin</h2><button class="x" value="close">${icon('close')}</button></header>
-      ${rows.length ? `<p class="hint">${rows.length} eetba${rows.length === 1 ? "ar gewas" : "re gewassen"} in moestuin, borders, potten en elementen. ${ripe.length ? `Nu te oogsten: ${esc(ripe.slice(0, 8).join(', '))}${ripe.length > 8 ? ' en meer' : ''}.` : ''}</p>
-      <section class="gcal"><table><thead><tr><th></th>${MN.map((m, i) => `<th${i + 1 === now ? ' class="now"' : ''}>${m}</th>`).join('')}</tr></thead><tbody>${rows.map((x) => `<tr><td>${esc(x.name)}</td>${MN.map((_, i) => `<td class="${cell(x, i + 1)}"></td>`).join('')}</tr>`).join('')}</tbody></table>
+      ${rows.length ? `<p class="hint">${rows.length} eetba${rows.length === 1 ? "ar gewas" : "re gewassen"} in moestuin, borders, potten en elementen: groenten, kruiden, eetbare bloemen en fruit. ${ripe.length ? `Nu te oogsten: ${esc(ripe.slice(0, 8).join(', '))}${ripe.length > 8 ? ' en meer' : ''}.` : ''}</p>
+      <section class="gcal"><table><thead><tr><th></th>${MN.map((m, i) => `<th${i + 1 === now ? ' class="now"' : ''}>${m}</th>`).join('')}</tr></thead><tbody>${rows.map((x) => `<tr><td>${esc(x.name)}${x.parts ? ` <small>${esc(x.parts)}</small>` : ''}</td>${MN.map((_, i) => `<td class="${cell(x, i + 1)}"></td>`).join('')}</tr>`).join('')}</tbody></table>
       <p class="legend"><i class="zi"></i>voorzaaien (binnen) <i class="zb"></i>zaaien buiten <i class="pl"></i>uitplanten <i class="og"></i>oogsten</p></section>` : '<p class="hint">Nog geen groenten of fruit in het ontwerp.</p>'}
       <footer><span class="spacer"></span><button value="close">Sluiten</button></footer>
     </form>`;
@@ -1594,7 +1621,7 @@ export class PlantPanel {
         const sun = p.light.map((l) => ({ zon: '☀', half: '◐', schaduw: '●' }[l])).join('');
         const e = p.esv;
         const size = (cm) => (cm >= 300 ? `${String(Math.round(cm / 10) / 10).replace('.', ',')} m` : `${cm} cm`);
-        t.innerHTML = `<b>${esc(p.nl)}</b> <i>${esc(p.lat)}</i><small>${PLANT_TYPES[p.type]} · ${size(p.h)} hoog, ${size(p.w)} breed · <span title="Standplaats">${sun}</span> · ${p.crop ? cropText(p) + (btype !== 'moestuin' && p.orn ? ` · <span class="orn">${esc(ornText(p))}</span>` : '') : `bloei ${bloomText(p)}`}${e?.perM2 ? ` · ${String(e.perM2).replace('.', ',')}/m²` : ''}${tags.length ? ' · ' + tags.join(', ') : ''}${fits ? '' : ` · <em>past niet bij ${esc(BED_TYPES[btype].label.toLowerCase())}</em>`}${site ? siteProblems(p, site).map((x) => ` · <em>${esc(x)}</em>`).join('') : ''}</small>${e ? `<small class="esv">Esveld${e.price != null ? ` · vanaf ${e.price.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}` : ''}${e.sizes.length ? ` · ${esc(e.sizes.slice(0, 3).join(', '))}` : ''}${e.hard ? ` · ${esc(e.hard)}` : ''} · <a href="${e.url}" target="_blank" rel="noopener">bekijk ↗</a></small>` : p.esvSearch ? `<small class="esv">Esveld heeft ${p.esvSearch.n} cultivar${p.esvSearch.n > 1 ? 's' : ''} van deze ${p.esvSearch.what} · <a href="${p.esvSearch.url}" target="_blank" rel="noopener">aanbod ↗</a></small>` : ''}${extraLinksHtml(p) ? `<small class="esv">${extraLinksHtml(p)}</small>` : ''}`;
+        t.innerHTML = `<b>${esc(p.nl)}</b> <i>${esc(p.lat)}</i><small>${PLANT_TYPES[p.type]} · ${size(p.h)} hoog, ${size(p.w)} breed · <span title="Standplaats">${sun}</span> · ${p.crop ? cropText(p) + (btype !== 'moestuin' && p.orn ? ` · <span class="orn">${esc(ornText(p))}</span>` : '') : `bloei ${bloomText(p)}${plantHarvest(p) ? ` · <span class="orn">${esc(harvestText(plantHarvest(p)))}</span>` : ''}`}${e?.perM2 ? ` · ${String(e.perM2).replace('.', ',')}/m²` : ''}${tags.length ? ' · ' + tags.join(', ') : ''}${fits ? '' : ` · <em>past niet bij ${esc(BED_TYPES[btype].label.toLowerCase())}</em>`}${site ? siteProblems(p, site).map((x) => ` · <em>${esc(x)}</em>`).join('') : ''}</small>${e ? `<small class="esv">Esveld${e.price != null ? ` · vanaf ${e.price.toLocaleString('nl-NL', { style: 'currency', currency: 'EUR' })}` : ''}${e.sizes.length ? ` · ${esc(e.sizes.slice(0, 3).join(', '))}` : ''}${e.hard ? ` · ${esc(e.hard)}` : ''} · <a href="${e.url}" target="_blank" rel="noopener">bekijk ↗</a></small>` : p.esvSearch ? `<small class="esv">Esveld heeft ${p.esvSearch.n} cultivar${p.esvSearch.n > 1 ? 's' : ''} van deze ${p.esvSearch.what} · <a href="${p.esvSearch.url}" target="_blank" rel="noopener">aanbod ↗</a></small>` : ''}${extraLinksHtml(p) ? `<small class="esv">${extraLinksHtml(p)}</small>` : ''}`;
         t.querySelector('a')?.addEventListener('click', (ev) => ev.stopPropagation());
         li.appendChild(t);
         const sw = document.createElement('i');

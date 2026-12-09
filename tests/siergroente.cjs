@@ -95,7 +95,7 @@ function assert(c, m) { if (!c) throw new Error('ASSERT: ' + m); console.log('  
   console.log('Fase 2: groenten in dit vak, opvolger, seizoen, oogstkalender');
   // sla staat in de groep G; in stap 3 staat er een lijst met de groenten en "Opvolger kiezen…"
   await page.evaluate(() => window.app.plantPanel.render());
-  const sec = page.locator('#plant-panel .edible');
+  const sec = page.locator('#plant-panel .edible.veg');
   assert(await sec.isVisible() && /Sla/.test(await sec.innerText()) && /oogst/.test(await sec.innerText()), 'stap 3: "Groenten in dit vak" met plek en oogstmaanden');
   const slaIdx = await sec.locator('.vegl li').evaluateAll((lis) => lis.findIndex((li) => /^Sla\b/.test(li.innerText)));
   await sec.locator(`[data-vnext="${slaIdx}"]`).click();
